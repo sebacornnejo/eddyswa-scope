@@ -30,6 +30,8 @@ export class Stage {
   private ctx: Record<LayerName, CanvasRenderingContext2D>;
   private dirty = new Set<LayerName>(LAYERS);
   private raf = 0;
+  /** mientras el mapa se mueve se dibuja con menos detalle, y al soltar se completa */
+  private quick = 0;
   private last = 0;
   private drawn: Drawn | null = null;
   private live: { i: number; x: number; y: number; r: number }[] = [];
@@ -124,7 +126,7 @@ export class Stage {
     if (this.dirty.has('base')) {
       const c = wipe('base');
       const { west, places } = this.words();
-      drawBase(c, p, this.map, t?.head.zona ?? [], west, places);
+      drawBase(c, p, this.map, t?.head.zona ?? [], west, places, !!this.quick);
       c.strokeStyle = '#5700ff';
       c.lineWidth = 2;
       c.beginPath();
@@ -135,7 +137,7 @@ export class Stage {
       const c = wipe('tracks');
       const pick = this.picked();
       if (t) {
-        this.drawn = drawTracks(c, p, t, this.list, { dim: state.playing ? 0.22 : pick >= 0 ? 0.16 : 1 });
+        this.drawn = drawTracks(c, p, t, this.list, { dim: state.playing ? 0.22 : pick >= 0 ? 0.16 : 1, every: this.quick ? 4 : 1 });
         if (pick >= 0 && !state.playing) drawTracks(c, p, t, [pick], { dim: 1 });
       }
     }
@@ -285,6 +287,11 @@ export class Stage {
   }
 
   look(lon: number, lat: number, km = state.view.km): void {
+    clearTimeout(this.quick);
+    this.quick = window.setTimeout(() => {
+      this.quick = 0;
+      this.mark('base', 'tracks');
+    }, 160);
     set({ view: { lon: Math.max(-72, Math.min(20, lon)), lat: Math.max(-62, Math.min(-16, lat)), km } });
   }
 

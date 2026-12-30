@@ -111,10 +111,10 @@ export function drawRings(ctx: CanvasRenderingContext2D, g: Geometry, d: Daily, 
       ctx.globalAlpha = 1;
     }
     // el número del año, en el corte
-    if (gap >= 9) {
+    if (gap >= 6.5) {
       ctx.fillStyle = '#fff';
-      ctx.font = `700 ${Math.min(g.small ? 10 : 12, gap * 0.9)}px 'Fira Code', monospace`;
-      ctx.fillText(gap < 12 && years > 5 ? String(y).slice(2) : String(y), 0, -radius(g, years, i));
+      ctx.font = `700 ${Math.min(g.small ? 10 : 12, gap * 0.95)}px 'Fira Code', monospace`;
+      ctx.fillText(String(y), 0, -radius(g, years, i));
     }
   }
   ctx.restore();

@@ -23,12 +23,14 @@ export async function loadBasemap(): Promise<Basemap> {
   return r;
 }
 
-export function trace(ctx: CanvasRenderingContext2D, p: Projection, rings: Float32Array[]): void {
+/** Con every mayor que 1 se saltea puntos: alcanza mientras el mapa se está moviendo. */
+export function trace(ctx: CanvasRenderingContext2D, p: Projection, rings: Float32Array[], every = 1): void {
   const at = { x: 0, y: 0 };
   ctx.beginPath();
   for (const v of rings) {
     let first = true;
-    for (let i = 0; i < v.length; i += 3) {
+    const step = v.length > 60 ? 3 * every : 3;
+    for (let i = 0; i < v.length; i += step) {
       // muy atrás del horizonte la proyección se estira sin límite: esos puntos no se ven nunca
       if (p.put(v, i, at) < -0.9) continue;
       if (first) ctx.moveTo(at.x, at.y);

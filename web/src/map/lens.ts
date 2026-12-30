@@ -27,7 +27,7 @@ function line(ctx: CanvasRenderingContext2D, p: Projection, pts: [number, number
 /** Lugares de referencia: [lon, lat, nombre, lado del punto]. Sin lado es un nombre suelto. */
 export type Place = [number, number, string, ('l' | 'r')?];
 
-export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[]): void {
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[], quick: boolean): void {
   ctx.save();
   clip(ctx, p);
   ctx.fillStyle = INK.sea;
@@ -35,11 +35,11 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
   if (map) {
     // las cuencas profundas, apenas más claras: se adivina la cuenca y la dorsal sin competir con los remolinos
     for (const k of ['d1000', 'd3000', 'd5000'] as const) {
-      trace(ctx, p, map[k]);
+      trace(ctx, p, map[k], quick ? 3 : 1);
       ctx.fillStyle = INK[k];
       ctx.fill('evenodd');
     }
-    trace(ctx, p, [map.d1000].flat());
+    trace(ctx, p, map.d1000);
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 0.7;
     ctx.stroke();
@@ -113,7 +113,8 @@ export interface Drawn {
 }
 
 /** Trayectorias de los remolinos dados. Dentro de la zona van tenues; al salir toman todo su color. */
-export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number }): Drawn {
+export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number; every?: number }): Drawn {
+  const every = o.every ?? 1;
   let total = 0;
   for (const i of list) total += t.n[i]!;
   const d: Drawn = { xy: new Float32Array(2 * total), who: new Int32Array(total), at: new Int32Array(total), size: 0 };
@@ -129,12 +130,16 @@ export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Trac
     const first = o.from === undefined ? 0 : Math.max(0, Math.floor(o.from - t.day0[i]!));
     let px = 0;
     let py = 0;
-    for (let j = first; j <= last; j++) {
+    let was = -1;
+    for (let j = first; j <= last; j += j < last && j + every > last ? last - j : every) {
       p.put(t.xyz, 3 * (s + j), a);
       if (j > first) {
-        const path = paths[k + step(t.amp[s + j]!) + (j > out && out !== NEVER ? 3 : 0)]!;
-        path.moveTo(px, py);
+        // mientras no cambia el grosor ni sale de la zona, es una sola línea: mucho más rápido que un trazo por día
+        const is = k + step(t.amp[s + j]!) + (j > out && out !== NEVER ? 3 : 0);
+        const path = paths[is]!;
+        if (is !== was) path.moveTo(px, py);
         path.lineTo(a.x, a.y);
+        was = is;
       }
       px = a.x;
       py = a.y;
@@ -146,7 +151,8 @@ export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Trac
   }
   ctx.save();
   clip(ctx, p);
-  ctx.lineCap = 'round';
+  ctx.lineCap = every > 1 ? 'butt' : 'round';
+  ctx.lineJoin = every > 1 ? 'bevel' : 'round';
   for (const outside of [0, 1])
     for (let w = 0; w < 3; w++)
       for (const k of [1, 0] as Kind[]) {
