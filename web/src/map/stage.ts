@@ -6,8 +6,8 @@ import type { Kind, Tracks } from '../contract';
 import { daily, passes, type Daily } from '../data/load';
 import { Projection } from '../lib/geo';
 import { months, yearDays, yearOf, yearStart } from '../lib/time';
-import { lanes, type Lanes } from '../rings/lanes';
-import { angle, arcAt, band, drawCursor, drawPicked, drawRings, fraction, handle, spacing, type Geometry, type State0 } from '../rings/rings';
+import { busy, lanes, type Lanes } from '../rings/lanes';
+import { angle, arcAt, band, drawCursor, drawPicked, drawRings, fraction, handle, readable, spacing, type Geometry, type State0 } from '../rings/rings';
 import { set, state } from '../state';
 import type { Basemap } from './basemap';
 import { clip, drawBase, drawEddy, drawTracks, type Drawn, type Place } from './lens';
@@ -38,6 +38,7 @@ export class Stage {
   private live: { i: number; x: number; y: number; r: number }[] = [];
   private days: { key: string; d: Daily } | null = null;
   private rows: { key: string; l: Lanes } | null = null;
+  private load: { key: string; n: number } | null = null;
   /** remolino bajo el cursor: se resalta a la vez en el mapa y en su anillo */
   private hot = -1;
   private pointers = new Map<number, { x: number; y: number }>();
@@ -50,9 +51,10 @@ export class Stage {
 
   constructor(
     private host: HTMLElement,
-    private words: () => { west: string; places: Place[] },
+    private words: () => { west: string; places: Place[]; zone: string },
     /** lo que tapan los paneles a cada lado */
     private taken: () => { left: number; right: number },
+    private resized: () => void,
   ) {
     this.el = {} as Record<LayerName, HTMLCanvasElement>;
     this.ctx = {} as Record<LayerName, CanvasRenderingContext2D>;
@@ -87,6 +89,16 @@ export class Stage {
     }
     this.layout();
     this.mark();
+    this.resized();
+  }
+
+  /** Cuántos años juntos se leen con estos filtros en esta pantalla. */
+  most(): number {
+    const [t, f] = [this.tracks, state.filter];
+    if (!t) return 3;
+    const key = [t.head.id, f.kind, f.life, f.route].join();
+    if (this.load?.key !== key) this.load = { key, n: busy(t, f) };
+    return readable(this.g.outer, this.g.small, window.devicePixelRatio || 1, this.load.n);
   }
 
   /** Centra los anillos en la página y los corre solo si un panel los taparía. Con menos años, el mapa crece. */
@@ -151,8 +163,8 @@ export class Stage {
     };
     if (this.dirty.has('base')) {
       const c = wipe('base');
-      const { west, places } = this.words();
-      drawBase(c, p, this.map, t?.head.zona ?? [], west, places, !!this.quick);
+      const { west, places, zone } = this.words();
+      drawBase(c, p, this.map, t?.head.zona ?? [], west, places, zone, !!this.quick);
       c.strokeStyle = '#5700ff';
       c.lineWidth = 2;
       c.beginPath();
@@ -207,7 +219,7 @@ export class Stage {
       if (q) this.live.push({ i, ...q });
     }
     if (pick >= 0) this.ends(c, p, t, pick);
-    if (state.labels || pick >= 0) this.labels(c, p, t, pick);
+    this.labels(c, p, t, pick);
     c.restore();
     if (this.hot >= 0 && this.hot !== pick && !state.playing) drawTracks(c, p, t, [this.hot], { dim: 1, glow: true });
     for (const i of new Set([this.hot, pick])) if (i >= 0) drawPicked(c, this.g, t, this.lanes(t), this.ringState(), i);
@@ -253,7 +265,16 @@ export class Stage {
       const q = this.live.find((l) => l.i === pick);
       if (q) put(pick, q.x + q.r, q.y);
     }
-    if (!state.labels) return;
+    if (!state.labels) {
+      // sin nombres pedidos, uno solo: el que más lejos llegó, como punto de partida para el ojo
+      if (pick >= 0 || state.playing) return;
+      const i = this.list.reduce((a, b) => (a < 0 || t.far[b]! > t.far[a]! ? b : a), -1);
+      if (i >= 0) {
+        p.put(t.xyz, 3 * (t.start[i]! + t.n[i]! - 1), a);
+        put(i, a.x, a.y);
+      }
+      return;
+    }
     if (state.playing) for (const q of this.live) put(q.i, q.x + q.r, q.y);
     else
       for (const i of [...this.list].sort((x, y) => t.far[y]! - t.far[x]!)) {
@@ -299,7 +320,7 @@ export class Stage {
     const reach = touch ? 24 : 12;
     const near = (a: number, r: number) => Math.hypot(g.cx + Math.cos(a) * r - x, g.cy + Math.sin(a) * r - y);
     const y0 = yearOf(state.t);
-    const time = near(angle((state.t - yearStart(y0)) / yearDays(y0)), handle(g, state.y1 - state.y0 + 1, y0 - state.y0));
+    const time = near(angle((state.t - yearStart(y0)) / yearDays(y0)), handle(g));
     const [w0, w1] = [near(angle(state.window[0]), g.outer + 3), near(angle(state.window[1]), g.outer + 3)];
     const best = Math.min(time, w0, w1);
     if (best > reach) return null;

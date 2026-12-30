@@ -7,7 +7,7 @@ export const en: Dict = {
   retry: 'Try again',
   close: 'Close',
   west: 'W',
-  places: { cape: 'Cape Town', falk: 'Islas Malvinas', georgia: 'Islas Georgias del Sur', brazil: 'Brazil Current', malvinas: 'Malvinas Current', ocean: 'South Atlantic' },
+  places: { zone: 'Confluence', cape: 'Cape Town', falk: 'Islas Malvinas', georgia: 'Islas Georgias del Sur', brazil: 'Brazil Current', malvinas: 'Malvinas Current', ocean: 'South Atlantic' },
   read: {
     period: 'Born in the Confluence,',
     eddies: (n: number) => (n === 1 ? 'eddy' : 'eddies'),
@@ -21,6 +21,8 @@ export const en: Dict = {
   play: { play: 'Play', pause: 'Pause', labels: 'Names', speed: 'Speed', perSecond: 'days/s', home: 'See the whole area', in: 'Zoom in', out: 'Zoom out', step: 'Move the date by one day' },
   range: {
     title: 'Births per year',
+    title2: '. Full colour: those that left the zone.',
+    crowded: 'With this many eddies, only one year at a time is readable',
     years: (n: number) => (n === 1 ? '1 year' : `${n} years`),
     span: 'Change how many years are shown',
     prev: 'One year earlier',
@@ -49,7 +51,7 @@ export const en: Dict = {
     keyIn: 'inside the zone',
     keyOut: 'has left',
     keyZone: 'Confluence zone',
-    keyWidth: 'Thicker means stronger.',
+    keyWidth: 'On the map, thicker means stronger.',
   },
   card: {
     kinds: { 0: 'Anticyclone', 1: 'Cyclone' },

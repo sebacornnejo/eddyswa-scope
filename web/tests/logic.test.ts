@@ -7,9 +7,9 @@ import { group, lastFull } from '../src/data/yearly';
 import { bearing, distance, Projection, unit } from '../src/lib/geo';
 import { median, trend, twoSided } from '../src/lib/stats';
 import { dateLabel, dayOf, iso, position, yearDays, yearFraction, yearOf, yearStart } from '../src/lib/time';
-import { lanes } from '../src/rings/lanes';
-import { angle, arcAt, band, fraction, laneRadius, rows, type Geometry } from '../src/rings/rings';
-import { clampYears, fitYears, fromHash, setSpan, state, toHash } from '../src/state';
+import { busy, lanes } from '../src/rings/lanes';
+import { angle, arcAt, band, fraction, laneRadius, readable, rows, type Geometry } from '../src/rings/rings';
+import { clampYears, fitYears, fromHash, setLimit, setSpan, state, toHash } from '../src/state';
 
 interface Fake {
   born: string;
@@ -215,9 +215,12 @@ describe('anillos', () => {
   it('da un arco a cada remolino, sin que dos del mismo tipo se pisen', () => {
     const l = lanes(t, all, 2003, 2003, new Set([3]));
     expect(l.arcs.map((a) => [a.i, a.lane, a.on])).toEqual([[3, 0, true], [4, 1, false]]);
-    expect(l.depth).toEqual([2, 0]);
+    expect(l.depth).toEqual([[2, 0]]);
     // el que nació en diciembre sigue en el anillo siguiente, y el carril se reusa cuando queda libre
-    expect(lanes(t, all, 2001, 2001, new Set([2])).arcs).toEqual([{ i: 1, lane: 0, on: false }, { i: 2, lane: 0, on: true }]);
+    expect(lanes(t, all, 2001, 2001, new Set([2])).arcs).toEqual([{ i: 1, ring: 0, lane: 0, on: false }, { i: 2, ring: 0, lane: 0, on: true }]);
+    const two = lanes(t, all, 2000, 2001, new Set([1]));
+    expect(two.arcs.filter((a) => a.i === 1).map((a) => a.ring)).toEqual([0, 1]);
+    expect(busy(t, all)).toBe(2);
   });
   it('encuentra el remolino y el día bajo el cursor', () => {
     const l = lanes(t, all, 2000, 2001, new Set([0, 1, 2]));
@@ -232,10 +235,25 @@ describe('anillos', () => {
   it('los carriles entran en su anillo', () => {
     for (const years of [1, 2, 3]) {
       const q = { ...g, inner: outer * (1 - band(years, false)) };
-      const r = rows(q, years, [8, 7]);
+      const r = rows(q, years, Array.from({ length: years }, () => [8, 7]));
       expect(laneRadius(q, r, years - 1, 0, 7) + r.thick / 2).toBeLessThanOrEqual(q.outer);
       expect(laneRadius(q, r, 0, 1, 6) - r.thick / 2).toBeGreaterThanOrEqual(q.inner);
     }
+  });
+  it('muestra solo los años que se leen en cada pantalla', () => {
+    expect(readable(370, false, 1, 11)).toBe(3);
+    expect(readable(370, false, 1, 20)).toBe(1);
+    expect(readable(370, false, 2, 20)).toBe(3);
+    expect(readable(176, true, 2, 11)).toBeLessThan(3);
+    expect(readable(370, false, 1, 90)).toBe(1);
+  });
+  it('acorta el período cuando no se lee y lo devuelve después', () => {
+    const long = decode(file(sample, '1958-01-01', '2023-12-31'));
+    Object.assign(state, { y0: 2001, y1: 2003 });
+    setLimit(long, 1);
+    expect([state.y0, state.y1]).toEqual([2003, 2003]);
+    setLimit(long, 3);
+    expect([state.y0, state.y1]).toEqual([2001, 2003]);
   });
   it('cambia cuántos años se ven sin mover el último', () => {
     const long = decode(file(sample, '1958-01-01', '2023-12-31'));

@@ -27,7 +27,7 @@ function line(ctx: CanvasRenderingContext2D, p: Projection, pts: [number, number
 /** Lugares de referencia: [lon, lat, nombre, lado del punto]. Sin lado es un nombre suelto. */
 export type Place = [number, number, string, ('l' | 'r')?];
 
-export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[], quick: boolean): void {
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[], title: string, quick: boolean): void {
   ctx.save();
   clip(ctx, p);
   ctx.fillStyle = INK.sea;
@@ -80,12 +80,14 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
     const q = p.point(x, a.lat);
     if (inside(q, 14)) ctx.fillText(`${Math.abs(x)}°${x < 0 ? west : x ? 'E' : ''}`, q.x + 4, q.y);
   }
-  for (const [x, y, name, side] of places) {
+  for (const [x, y, name, prefer] of places) {
     const q = p.point(x, y);
-    // un nombre cortado por el borde confunde: o entra entero o no va
+    // un nombre cortado por el borde confunde: entra entero de un lado o del otro, o no va
     const w = ctx.measureText(name).width;
-    const from = q.x + (side === 'l' ? -6 - w : side === 'r' ? 6 : -w / 2);
-    if (![from, from + w].every((x) => inside({ x, y: q.y }, 6))) continue;
+    const start = (s: Place[3]) => q.x + (s === 'l' ? -6 - w : s === 'r' ? 6 : -w / 2);
+    // al otro lado solo si el mapa es grande: en uno chico taparía la zona
+    const side = (!prefer ? [undefined] : p.r > 240 ? ([prefer, 'r', 'l'] as const) : [prefer]).find((s) => [start(s), start(s) + w].every((x) => inside({ x, y: q.y }, 6)));
+    if (!side && (prefer || ![start(undefined), start(undefined) + w].every((x) => inside({ x, y: q.y }, 6)))) continue;
     ctx.fillStyle = side ? '#fff' : '#8b8b98';
     ctx.textAlign = side === 'l' ? 'right' : side === 'r' ? 'left' : 'center';
     if (side) ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
@@ -97,6 +99,14 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
   ctx.strokeStyle = '#a8ff00';
   ctx.lineWidth = 1.2;
   ctx.stroke();
+  // su nombre, afuera de la esquina sudeste: por ahí pasan menos trayectorias. En un mapa chico molesta
+  if (zone.length && p.r > 200) {
+    const [x, y] = zone[zone.length - 2]!;
+    const q = p.point(x, y);
+    ctx.fillStyle = '#a8ff00';
+    ctx.textAlign = 'left';
+    if (inside({ x: q.x + 80, y: q.y - 6 }, 4)) ctx.fillText(title, q.x + 7, q.y - 6);
+  }
   ctx.restore();
 }
 
@@ -162,7 +172,7 @@ export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Trac
   for (const outside of [0, 1])
     for (let w = 0; w < 3; w++)
       for (const k of [1, 0] as Kind[]) {
-        ctx.globalAlpha = o.glow ? 1 : o.dim * (outside ? [0.7, 0.88, 1][w]! : [0.3, 0.42, 0.55][w]!);
+        ctx.globalAlpha = o.glow ? 1 : o.dim * (outside ? [0.7, 0.88, 1][w]! : [0.45, 0.5, 0.58][w]!);
         ctx.strokeStyle = COLORS[k];
         ctx.lineWidth = WIDTHS[w]!;
         ctx.stroke(paths[k * 6 + w + outside * 3]!);

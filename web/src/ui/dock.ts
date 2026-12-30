@@ -1,6 +1,7 @@
 import { COLORS, LIVES, type Route, type SourceId, type Tracks } from '../contract';
 import { dict } from '../i18n';
 import { dateLabel, yearDays, yearStart } from '../lib/time';
+import { INSIDE } from '../rings/rings';
 import { set, state } from '../state';
 import { $, h, mount } from './dom';
 import { s } from './svg';
@@ -25,9 +26,9 @@ function key(): Node[] {
     h(
       'div',
       { class: 'key' },
-      line({ stroke: COLORS[0], 'stroke-width': 5, opacity: 0.5 }), d.keyIn,
+      line({ stroke: COLORS[0], 'stroke-width': 5, opacity: INSIDE }), d.keyIn,
       line({ stroke: COLORS[0], 'stroke-width': 5 }), d.keyOut,
-      line({ stroke: COLORS[0], 'stroke-width': 5, opacity: 0.16 }), d.keyDim,
+      line({ stroke: COLORS[0], 'stroke-width': 5, opacity: 0.3 }), d.keyDim,
       line({ stroke: '#a8ff00', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }), d.keyZone,
     ),
   ];
@@ -52,7 +53,7 @@ export function renderTab(t: Tracks | null): void {
       ),
     ],
   );
-  mount($('legend'), t && [...key(), h('p', { class: 'note' }, d.filters.origin)]);
+  mount($('legend'), t && [...key(), h('p', { class: 'note' }, d.filters.keyWidth), h('p', { class: 'note' }, d.filters.origin)]);
 }
 
 export function renderDock(t: Tracks | null): void {

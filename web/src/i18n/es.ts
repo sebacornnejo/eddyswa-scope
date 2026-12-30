@@ -6,7 +6,7 @@ export const es = {
   retry: 'Reintentar',
   close: 'Cerrar',
   west: 'O',
-  places: { cape: 'Ciudad del Cabo', falk: 'Islas Malvinas', georgia: 'Islas Georgias del Sur', brazil: 'Corriente de Brasil', malvinas: 'Corriente de Malvinas', ocean: 'Atlántico Sur' },
+  places: { zone: 'Confluencia', cape: 'Ciudad del Cabo', falk: 'Islas Malvinas', georgia: 'Islas Georgias del Sur', brazil: 'Corriente de Brasil', malvinas: 'Corriente de Malvinas', ocean: 'Atlántico Sur' },
   read: {
     period: 'Nacidos en la Confluencia,',
     eddies: (n: number): string => (n === 1 ? 'remolino' : 'remolinos'),
@@ -20,6 +20,8 @@ export const es = {
   play: { play: 'Reproducir', pause: 'Pausar', labels: 'Nombres', speed: 'Velocidad', perSecond: 'días/s', home: 'Ver la zona completa', in: 'Acercar', out: 'Alejar', step: 'Mover la fecha un día' },
   range: {
     title: 'Nacimientos por año',
+    title2: '. En pleno, los que salieron de la zona.',
+    crowded: 'Con tantos remolinos, solo se lee un año por vez',
     years: (n: number): string => (n === 1 ? '1 año' : `${n} años`),
     span: 'Cambiar cuántos años se ven',
     prev: 'Un año antes',
@@ -48,7 +50,7 @@ export const es = {
     keyIn: 'dentro de la zona',
     keyOut: 'ya salió',
     keyZone: 'zona de la Confluencia',
-    keyWidth: 'Más grueso, más intenso.',
+    keyWidth: 'En el mapa, más grueso es más intenso.',
   },
   card: {
     kinds: { 0: 'Anticiclónico', 1: 'Ciclónico' },

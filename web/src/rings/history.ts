@@ -60,9 +60,9 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
     const on = y0 + i >= from && y0 + i <= to;
     for (const k of [0, 1] as Kind[]) {
       ctx.fillStyle = COLORS[k];
-      ctx.globalAlpha = on || hover === i ? 0.45 : 0.24;
+      ctx.globalAlpha = on || hover === i ? 0.45 : 0.17;
       bar(i, t.born[k][i]!, k === 0 ? 1 : -1);
-      ctx.globalAlpha = on || hover === i ? 1 : 0.6;
+      ctx.globalAlpha = on || hover === i ? 1 : 0.38;
       bar(i, t.left[k][i]!, k === 0 ? 1 : -1);
     }
   }

@@ -4,7 +4,7 @@ import { browserLang, dict } from './i18n';
 import { dateLabel, num, position, yearDays, yearOf, yearStart } from './lib/time';
 import { loadBasemap } from './map/basemap';
 import { Stage, type Hover } from './map/stage';
-import { fitYears, fromHash, HOME, set, setYears, state, subscribe, toHash } from './state';
+import { fitYears, fromHash, HOME, set, setLimit, setYears, state, subscribe, toHash } from './state';
 import { renderBridge } from './ui/bridge';
 import { renderCard } from './ui/card';
 import { autoFold, renderDock, renderTab } from './ui/dock';
@@ -34,6 +34,7 @@ const stage = new Stage($('stage'), () => {
   const d = dict(state.lang);
   return {
     west: d.west,
+    zone: d.places.zone,
     places: [
       [-57.55, -38, 'Mar del Plata', 'l'],
       [-56.2, -34.9, 'Montevideo', 'l'],
@@ -42,16 +43,16 @@ const stage = new Stage($('stage'), () => {
       [18.4, -33.9, d.places.cape, 'r'],
       [-59.3, -52.6, d.places.falk],
       [-36.7, -55.4, d.places.georgia],
-      [-43.6, -31.6, d.places.brazil],
-      [-59.5, -47.4, d.places.malvinas],
-      [-34, -36, d.places.ocean],
+      [-45.4, -33.9, d.places.brazil],
+      [-58, -47.2, d.places.malvinas],
+      [-42, -39.4, d.places.ocean],
     ],
   };
 }, () => {
   const [side, card] = [$('years'), $('card')];
   const over = getComputedStyle(side).position === 'absolute';
   return { left: over && !card.hidden ? card.offsetLeft + card.offsetWidth : 0, right: over ? side.offsetWidth : 0 };
-});
+}, () => tracks && setLimit(tracks, stage.most()));
 const years = new Years($('years').querySelector('.bars')!);
 
 // ------------------------------------------------ carga
@@ -136,6 +137,7 @@ function refresh(): void {
   every = select(t, { ...state.filter, kind: 'all' }, state.y0, state.y1, state.window);
   stage.list = every.filter((i) => state.filter.kind === 'all' || t.kind[i] === state.filter.kind);
   years.tally = tally(t, state.filter);
+  setLimit(t, stage.most());
   paint();
   stage.mark();
   years.draw();

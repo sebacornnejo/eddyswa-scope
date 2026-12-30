@@ -1,8 +1,8 @@
 /** Marco que se arrastra sobre los años. */
 import type { Tally } from '../data/load';
-import { MAX_YEARS, type Tracks } from '../contract';
+import type { Tracks } from '../contract';
 import { drawHistory, place, yearAt, type Box } from '../rings/history';
-import { setYears, state } from '../state';
+import { limit, setYears, state } from '../state';
 
 export class Years {
   private canvas: HTMLCanvasElement;
@@ -63,8 +63,8 @@ export class Years {
         const len = d.y1 - d.y0;
         const from = Math.max(this.t.y0, Math.min(this.t.y1 - len, d.y0 + by));
         setYears(this.t, from, from + len);
-      } else if (d.mode === 'a') setYears(this.t, Math.max(d.y1 - MAX_YEARS + 1, Math.min(d.y1, this.t.y0 + Math.round(q))), d.y1);
-      else setYears(this.t, d.y0, Math.min(d.y0 + MAX_YEARS - 1, Math.max(d.y0, this.t.y0 + Math.round(q) - 1)));
+      } else if (d.mode === 'a') setYears(this.t, Math.max(d.y1 - limit() + 1, Math.min(d.y1, this.t.y0 + Math.round(q))), d.y1);
+      else setYears(this.t, d.y0, Math.min(d.y0 + limit() - 1, Math.max(d.y0, this.t.y0 + Math.round(q) - 1)));
     });
     const end = () => (this.drag = null);
     c.addEventListener('pointerup', end);

@@ -72,6 +72,7 @@ main { position: fixed; inset: calc(var(--top) + var(--safe-t)) 0 calc(var(--foo
 #years { position: absolute; top: 0; bottom: 0; right: 0; width: var(--hist); padding: var(--gap); display: flex; flex-direction: column; gap: 4px; }
 #years .bars { flex: 1; min-height: 0; min-width: 0; }
 #range { display: flex; flex-direction: column; gap: 5px; }
+#range small { font-size: 11px; line-height: 1.35; }
 #range > div { display: grid; grid-template-columns: 40px 1fr 40px; border: 1px solid var(--violet); background: var(--black); }
 #range button { height: 38px; color: var(--lime); font-size: 12px; }
 #range button:not(.span) { font-size: 22px; line-height: 1; }
