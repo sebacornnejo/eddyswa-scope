@@ -120,7 +120,15 @@ export const en: Dict = {
     people: 'Author',
     author: 'S. Cornejo-Guzmán, CIMA (CONICET-UBA)',
     sisters: 'Sister platforms',
-    thanks: 'Acknowledgement',
+    thanks: 'Acknowledgements',
+    thank: {
+      cosima: 'To COSIMA and NCI Australia, for keeping 66 years of their model open. The text they ask to include:',
+      licence: 'Model data under a CC BY-NC-ND 4.0 licence, non-commercial use. What is shown here are eddies computed from its sea level; the original fields are at NCI.',
+      copernicus: 'To Copernicus Marine, for the satellite altimetry.',
+      tracker: 'To the developers of py-eddy-tracker, the tool that finds the eddies.',
+      maps: 'To GEBCO and Natural Earth, for the sea floor and the coastline.',
+      idea: 'To VisQuill, whose Atlantic hurricanes gallery inspired the round map with rings.',
+    },
     independent: 'Independent project. Any errors are my own.',
   },
 };

@@ -51,6 +51,16 @@ npm run build    # compila en web/dist
 
 ACCESS-OM2-01: [COSIMA](https://cosima.org.au/) y NCI Australia, [Kiss et al. 2020](https://doi.org/10.5194/gmd-13-401-2020), licencia CC BY-NC-ND 4.0. Altimetría: [Copernicus Marine Service](https://doi.org/10.48670/moi-00148). Detección: [py-eddy-tracker](https://github.com/AntSimi/py-eddy-tracker). Batimetría: GEBCO. Costa: Natural Earth.
 
+El repositorio no incluye los campos del modelo ni los del satélite.
+
+### Agradecimientos
+
+A COSIMA y NCI Australia, por dejar abiertos 66 años de su modelo:
+
+> The authors thank the Consortium for Ocean-Sea Ice Modelling in Australia (COSIMA; [www.cosima.org.au](https://www.cosima.org.au)) for making the ACCESS-OM2 suite of models available at [github.com/COSIMA/access-om2](https://github.com/COSIMA/access-om2). Model runs were undertaken with the assistance of resources from the National Computational Infrastructure (NCI), which is supported by the Australian Government.
+
+A Copernicus Marine, a quienes desarrollan py-eddy-tracker, y a [VisQuill](https://visquill.com/gallery/atlantic-hurricanes), cuya galería de huracanes inspiró el mapa redondo con anillos.
+
 ## English
 
 Eddies born in the Brazil-Malvinas Confluence, one by one, over more than 60 years: **https://sebacornnejo.github.io/eddyswa-scope/**
@@ -79,3 +89,13 @@ The commands to rebuild the data and the site are the same as above.
 ### Credits
 
 ACCESS-OM2-01: [COSIMA](https://cosima.org.au/) and NCI Australia, [Kiss et al. 2020](https://doi.org/10.5194/gmd-13-401-2020), licence CC BY-NC-ND 4.0. Altimetry: [Copernicus Marine Service](https://doi.org/10.48670/moi-00148). Detection: [py-eddy-tracker](https://github.com/AntSimi/py-eddy-tracker). Bathymetry: GEBCO. Coastline: Natural Earth.
+
+The repository does not include the model or satellite fields.
+
+### Acknowledgements
+
+To COSIMA and NCI Australia, for keeping 66 years of their model open:
+
+> The authors thank the Consortium for Ocean-Sea Ice Modelling in Australia (COSIMA; [www.cosima.org.au](https://www.cosima.org.au)) for making the ACCESS-OM2 suite of models available at [github.com/COSIMA/access-om2](https://github.com/COSIMA/access-om2). Model runs were undertaken with the assistance of resources from the National Computational Infrastructure (NCI), which is supported by the Australian Government.
+
+To Copernicus Marine, to the developers of py-eddy-tracker, and to [VisQuill](https://visquill.com/gallery/atlantic-hurricanes), whose hurricane gallery inspired the round map with rings.

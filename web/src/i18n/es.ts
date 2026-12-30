@@ -119,7 +119,15 @@ export const es = {
     people: 'Autoría',
     author: 'S. Cornejo-Guzmán, CIMA (CONICET-UBA)',
     sisters: 'Plataformas hermanas',
-    thanks: 'Agradecimiento',
+    thanks: 'Agradecimientos',
+    thank: {
+      cosima: 'A COSIMA y a NCI Australia, por dejar abiertos 66 años de su modelo. Texto que piden incluir:',
+      licence: 'Datos del modelo con licencia CC BY-NC-ND 4.0, uso no comercial. Aquí se muestran remolinos calculados a partir de su nivel del mar; los campos originales están en NCI.',
+      copernicus: 'A Copernicus Marine, por la altimetría satelital.',
+      tracker: 'A quienes desarrollan py-eddy-tracker, la herramienta que encuentra los remolinos.',
+      maps: 'A GEBCO y Natural Earth, por el fondo del mar y la costa.',
+      idea: 'A VisQuill: su galería de huracanes del Atlántico inspiró el mapa redondo con anillos.',
+    },
     independent: 'Proyecto independiente. Los errores son propios.',
   },
 };
