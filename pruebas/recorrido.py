@@ -1,0 +1,69 @@
+"""Recorre la web compilada como lo haría una persona, en computadora y en teléfono. Uso: recorrido.py [DIRECCION] [CARPETA_CAPTURAS]"""
+import asyncio, math, os, re, sys
+from playwright.async_api import async_playwright
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:5311/'; CAP = sys.argv[2] if len(sys.argv) > 2 else None
+fallas = []
+def ver(c, que, detalle=''):
+    print(('  bien  ' if c else '  MAL   ')+que+('' if c else f'  [{detalle}]')); c or fallas.append(que)
+
+async def abrir(p, w, h, movil=False, hash_='', idioma='es-AR'):
+    b = await p.chromium.launch(); c = await b.new_context(viewport=dict(width=w, height=h), device_scale_factor=2 if movil else 1, has_touch=movil, is_mobile=movil, locale=idioma); q = await c.new_page(); q.err = []
+    q.on('console', lambda e: e.type == 'error' and q.err.append(e.text)); q.on('pageerror', lambda e: q.err.append(str(e))); q.on('request', lambda r: r.url.startswith(('data:', 'blob:', URL.rstrip('/'))) or q.err.append('pide afuera: '+r.url))
+    await q.goto(URL+hash_); await q.wait_for_selector('#player button', timeout=30000); await q.wait_for_timeout(700); return b, q
+num = lambda s: int(re.sub(r'\D', '', s) or 0)
+async def nacidos(q): return num(await q.locator('#reads b').first.evaluate('e => e.firstChild.textContent'))
+async def geo(q): return await q.evaluate("""() => { const r = document.querySelector('#stage').getBoundingClientRect(), s = Math.min(r.width, r.height) < 560, o = Math.min(r.width, r.height)/2-(s?19:30); return {x: r.left+r.width/2, y: r.top+r.height/2, o, i: o*(s?.8:.755), l: o*(s?.785:.74)} }""")
+def en_anillo(g, f, r): a = -math.pi/2+math.radians(6.5)+f*math.radians(347); return g['x']+math.cos(a)*r, g['y']+math.sin(a)*r
+async def foto(q, n):
+    if CAP: os.makedirs(CAP, exist_ok=True); await q.screenshot(path=f'{CAP}/{n}.png')
+async def desborde(q): return await q.evaluate("""() => { const w = innerWidth, m = []; for (const e of document.querySelectorAll('#bridge *, #dock *, #card *, #player *, #zoom *, #sheet *, #foot *')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('.scroll') && !e.closest('svg') && (r.right > w+1 || r.left < -1)) m.push(e.tagName+'.'+e.className+' '+e.textContent.slice(0, 20)) } return m.slice(0, 4) }""")
+
+async def computadora(p):
+    b, q = await abrir(p, 1440, 900); ini = await nacidos(q); ver(ini > 0, 'abre con remolinos', ini)
+    a, c = [num(await q.locator('#reads .opt2 b').nth(i).inner_text()) for i in (0, 1)]; ver(a+c == ini, 'los dos tipos suman el total', (a, c, ini))
+    await q.click('#dock .seg.tight button:nth-child(2)'); await q.wait_for_timeout(200); ver(await nacidos(q) == a, 'solo anticiclónicos'); await foto(q, 'anticiclonicos')
+    await q.click('#dock .seg.tight button:nth-child(3)'); await q.wait_for_timeout(200); ver(await nacidos(q) == c, 'solo ciclónicos')
+    await q.click('#dock .seg.tight button:nth-child(1)'); g4 = q.locator('#dock .group').nth(1).locator('button'); await g4.nth(0).click(); await q.wait_for_timeout(200); n4 = await nacidos(q); await g4.nth(2).click(); await q.wait_for_timeout(200); n6 = await nacidos(q); ver(n4 >= ini >= n6 and n4 > n6, 'más vida mínima, menos remolinos', (n4, ini, n6)); await g4.nth(1).click()
+    r = q.locator('#dock .group').nth(2).locator('button'); await r.nth(1).click(); await q.wait_for_timeout(200); s = await nacidos(q); await r.nth(2).click(); await q.wait_for_timeout(200); l = await nacidos(q); ver(ini >= s >= l, 'los filtros de recorrido se van cerrando', (ini, s, l)); await r.nth(0).click()
+    g = await geo(q); x, y = en_anillo(g, 1, g['o']+3); await q.mouse.move(x, y); await q.mouse.down(); x, y = en_anillo(g, .5, g['o']+3)
+    for f in (.95, .85, .7, .6, .5): await q.mouse.move(*en_anillo(g, f, g['o']+3))
+    await q.mouse.up(); await q.wait_for_timeout(250); v = await nacidos(q); ver(0 < v < ini, 'la ventana del año filtra', (v, ini)); ver(await q.locator('#dock .between').count() == 1, 'dice entre qué fechas'); await foto(q, 'ventana'); await q.click('#dock .between button'); await q.wait_for_timeout(200); ver(await nacidos(q) == ini, 'vuelve al año entero')
+    f0 = await q.inner_text('#player .date'); await q.mouse.click(*en_anillo(g, .2, (g['i']+g['o'])/2)); await q.wait_for_timeout(200); f1 = await q.inner_text('#player .date'); ver(f0 != f1 and 'mar' in f1, 'tocar un anillo cambia la fecha', (f0, f1))
+    await q.click('#player button.go'); await q.wait_for_timeout(1500); f2 = await q.inner_text('#player .date'); await foto(q, 'corre'); await q.click('#player button.go'); ver(f2 != f1, 'reproduce', (f1, f2)); await q.wait_for_timeout(200); f3 = await q.inner_text('#player .date'); await q.wait_for_timeout(300); ver(f3 == await q.inner_text('#player .date'), 'pausa')
+    await q.keyboard.press('ArrowRight'); await q.keyboard.press('ArrowRight'); await q.wait_for_timeout(200); ver(f3 != await q.inner_text('#player .date'), 'las flechas mueven la fecha')
+    h = None
+    for k in range(400):
+        an, rr = k*2.4, 6+k*g['l']*.75/400; await q.mouse.move(g['x']+math.cos(an)*rr-40, g['y']+math.sin(an)*rr)
+        if k % 4 == 0 and not await q.locator('#tip').is_hidden(): h = (g['x']+math.cos(an)*rr-40, g['y']+math.sin(an)*rr); break
+    ver(h is not None, 'hay remolinos bajo el cursor')
+    if h: await q.mouse.click(*h); await q.wait_for_timeout(300); ver(await q.locator('#card').is_visible(), 'la ficha se abre'); n = await q.inner_text('#card h2'); ver(re.fullmatch(r'[AC]\d{4}-\d{2,3}', n.strip()) is not None, 'la ficha tiene nombre', n); await foto(q, 'ficha')
+    await q.wait_for_timeout(400); u = q.url; ver('e='+n.strip() in u, 'la dirección lo recuerda', u); await q.click('#card .act.solid'); await q.wait_for_timeout(700); ver('❚❚' in await q.inner_text('#player button.go'), 'repite su recorrido'); await q.keyboard.press(' '); await q.click('#card .act:not(.solid) >> nth=0'); await q.wait_for_timeout(300); await foto(q, 'centrado')
+    await q.keyboard.press('Escape'); await q.wait_for_timeout(200); ver(not await q.locator('#card').is_visible(), 'Escape cierra la ficha'); await q.click('#zoom button:last-child')
+    y0 = await q.inner_text('#reads small >> nth=0'); bx = await q.locator('#years canvas').bounding_box(); await q.mouse.click(bx['x']+bx['width']*.6, bx['y']+bx['height']*.3); await q.wait_for_timeout(300); y1 = await q.inner_text('#reads small >> nth=0'); ver(y0 != y1, 'tocar los años cambia el período', (y0, y1))
+    await q.click('#tools button:nth-child(2)'); await q.wait_for_timeout(400); ver(await q.locator('#sheet .chart').count() >= 5, 'historia con sus gráficos', await q.locator('#sheet .chart').count()); ver(await q.locator('#sheet tbody tr').count() >= 2, 'tabla por década'); await foto(q, 'historia'); m = await desborde(q); ver(not m, 'historia sin desbordes', m)
+    c0 = await q.locator('#sheet .chart svg').first.bounding_box(); await q.mouse.click(c0['x']+c0['width']*.7, c0['y']+60); await q.wait_for_timeout(300); ver(not await q.locator('#sheet').is_visible(), 'tocar un año del gráfico lleva a los anillos')
+    await q.click('#tools button:last-child'); await q.wait_for_timeout(300); ver('COSIMA' in await q.inner_text('#sheet'), 'créditos'); await foto(q, 'acerca'); await q.keyboard.press('Escape')
+    await q.click('#tools button:nth-child(3)'); await q.wait_for_timeout(300); ver('Born in' in await q.inner_text('#reads') and await q.evaluate('document.documentElement.lang') == 'en', 'inglés'); await foto(q, 'ingles')
+    ver(not q.err, 'sin errores ni pedidos a terceros', q.err[:3]); await b.close()
+    if h: b, q = await abrir(p, 1440, 900, hash_='#'+u.split('#')[1]); ver(await q.inner_text('#card h2') == n, 'el enlace compartido abre lo mismo'); await b.close()
+
+async def fuentes(p):
+    b, q = await abrir(p, 1440, 900); s = q.locator('#dock .group').nth(5).locator('button'); await s.nth(1).click(); await q.wait_for_timeout(1500); ver('19' in await q.inner_text('#reads small >> nth=0') or '20' in await q.inner_text('#reads small >> nth=0'), 'cambia a satélite'); ver(await nacidos(q) > 0, 'satélite con remolinos'); await foto(q, 'satelite'); ver(not q.err, 'satélite sin errores', q.err[:3])
+    await q.context.route('**/data/*.bin', lambda r: r.abort()); await q.goto('about:blank'); await q.goto(URL); await q.wait_for_timeout(800); ver(await q.locator('#wait button').is_visible(), 'sin conexión, avisa y ofrece reintentar'); await q.context.unroute('**/data/*.bin'); await q.click('#wait button'); await q.wait_for_selector('#player button'); ver(await nacidos(q) > 0, 'reintentar funciona'); await b.close()
+
+async def tamano(p, w, h, movil):
+    b, q = await abrir(p, w, h, movil); m = await desborde(q); ver(not m, f'{w}x{h}: nada se sale', m); g = await geo(q); ver(g['o'] > 110, f'{w}x{h}: los anillos entran', g)
+    await foto(q, f't{w}')
+    if movil:
+        await q.tap('#tools button:nth-child(1)'); await q.wait_for_timeout(300); ver(await q.locator('#dock').is_visible(), f'{w}x{h}: filtros'); m = await desborde(q); ver(not m, f'{w}x{h}: filtros sin desbordes', m); await foto(q, f't{w}-filtros'); await q.tap('#dock .phead button'); await q.wait_for_timeout(200)
+        t = await q.evaluate("() => [...document.querySelectorAll('button')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 38 || r.width < 40) }).map(e => e.textContent)"); ver(not t, f'{w}x{h}: botones al alcance del dedo', t)
+        f0 = await q.inner_text('#player .date'); await q.touchscreen.tap(*en_anillo(g, .3, (g['i']+g['o'])/2)); await q.wait_for_timeout(250); ver(f0 != await q.inner_text('#player .date'), f'{w}x{h}: tocar un anillo'); await q.tap('#tools button:nth-child(2)'); await q.wait_for_timeout(300); m = await desborde(q); ver(not m, f'{w}x{h}: historia sin desbordes', m); await foto(q, f't{w}-historia')
+    ver(not q.err, f'{w}x{h}: sin errores', q.err[:3]); await b.close()
+
+async def main():
+    async with async_playwright() as p:
+        r = await asyncio.gather(computadora(p), fuentes(p), tamano(p, 1366, 768, False), tamano(p, 1024, 600, False), tamano(p, 390, 844, True), tamano(p, 360, 640, True), return_exceptions=True)
+        for x in r:
+            if isinstance(x, Exception): print('  MAL   se cortó:', repr(x)[:400]); fallas.append('cortado')
+    print('\nTODO BIEN' if not fallas else f'\n{len(fallas)} FALLAS: {fallas}'); sys.exit(bool(fallas))
+asyncio.run(main())

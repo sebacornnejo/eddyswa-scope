@@ -1,0 +1,81 @@
+# eddySWA Scope
+
+[Español](#español) · [English](#english)
+
+## Español
+
+Remolinos que nacen en la Confluencia Brasil-Malvinas, uno por uno, durante más de 60 años: **https://sebacornnejo.github.io/eddyswa-scope/**
+
+Hermana de [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) y [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). Es histórica: no se actualiza todos los días.
+
+- **Mapa redondo** con las trayectorias de hasta diez años juntos, y anillos que muestran cuántos remolinos había cada día.
+- **Todos, anticiclónicos o ciclónicos**, por duración y por recorrido.
+- **Ficha de cada remolino:** dónde nació, cuánto vivió, hasta dónde llegó y si retiene su agua.
+- **Historia:** cómo cambian los nacimientos, la vida, la distancia y la latitud de la Confluencia.
+- **Dos fuentes separadas:** modelo ACCESS-OM2-01 (1958–2023) y altimetría satelital (1993–2026).
+
+El modelo no incorpora observaciones: sus remolinos no son los que hubo en cada fecha. Sirven sus estadísticas.
+
+### Cómo está organizado
+
+```
+pipeline/  descarga, detección, seguimiento y selección (Python)
+web/       aplicación estática (TypeScript, Vite, Canvas), en GitHub Pages
+pruebas/   verificación de la selección y recorrido de la web
+docs/      método con sus criterios y referencias
+```
+
+### Rehacer los datos
+
+```bash
+python pipeline/bajar.py                      # nivel del mar del modelo, 42 GB
+python pipeline/bajar_satelite.py             # altimetría, 5 GB (requiere cuenta de Copernicus Marine)
+python pipeline/isobata.py GEBCO.nc           # isobata de 1000 m, con un recorte de GEBCO
+pipeline/detectar_todo.sh modelo              # remolinos de cada día
+pipeline/detectar_todo.sh satelite
+pipeline/todo.sh modelo; pipeline/todo.sh satelite   # trayectorias y archivos de la web
+```
+
+Necesita Python 3.10 con `pyeddytracker`, `matplotlib<3.8` y `netCDF4`.
+
+### Web
+
+```bash
+cd web && npm ci
+npm run dev      # interfaz
+npm test         # pruebas
+npm run build    # compila en web/dist
+```
+
+### Créditos
+
+ACCESS-OM2-01: [COSIMA](https://cosima.org.au/) y NCI Australia, [Kiss et al. 2020](https://doi.org/10.5194/gmd-13-401-2020), licencia CC BY-NC-ND 4.0. Altimetría: [Copernicus Marine Service](https://doi.org/10.48670/moi-00148). Detección: [py-eddy-tracker](https://github.com/AntSimi/py-eddy-tracker). Batimetría: GEBCO. Costa: Natural Earth.
+
+## English
+
+Eddies born in the Brazil-Malvinas Confluence, one by one, over more than 60 years: **https://sebacornnejo.github.io/eddyswa-scope/**
+
+Sister site of [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) and [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). It is historical and is not updated daily.
+
+- **Round map** with the tracks of up to ten years at once, and rings showing how many eddies were alive each day.
+- **All, anticyclonic or cyclonic**, by lifetime and by journey.
+- **A card for each eddy:** where it was born, how long it lived, how far it got and whether it holds its water.
+- **History:** how births, lifetime, distance and the latitude of the Confluence change.
+- **Two separate sources:** the ACCESS-OM2-01 model (1958–2023) and satellite altimetry (1993–2026).
+
+The model does not use observations, so its eddies are not the ones that existed on each date. Its statistics are what matters.
+
+### How it is organised
+
+```
+pipeline/  download, detection, tracking and selection (Python)
+web/       static app (TypeScript, Vite, Canvas), on GitHub Pages
+pruebas/   checks of the selection and a walkthrough of the site
+docs/      method, criteria and references (in Spanish)
+```
+
+The commands to rebuild the data and the site are the same as above.
+
+### Credits
+
+ACCESS-OM2-01: [COSIMA](https://cosima.org.au/) and NCI Australia, [Kiss et al. 2020](https://doi.org/10.5194/gmd-13-401-2020), licence CC BY-NC-ND 4.0. Altimetry: [Copernicus Marine Service](https://doi.org/10.48670/moi-00148). Detection: [py-eddy-tracker](https://github.com/AntSimi/py-eddy-tracker). Bathymetry: GEBCO. Coastline: Natural Earth.

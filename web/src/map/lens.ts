@@ -1,0 +1,202 @@
+/** El mapa redondo: fondo, trayectorias y remolinos en movimiento. Solo dibuja; no guarda estado propio. */
+import { COLORS, NEVER, type Kind, type Tracks } from '../contract';
+import type { Projection } from '../lib/geo';
+import { unit } from '../lib/geo';
+import { trace, type Basemap } from './basemap';
+
+const INK = { sea: '#0a0a10', d1000: '#0e0e16', d3000: '#12121c', d5000: '#171724', land: '#000', coast: '#8b8b98', grid: 'rgba(255,255,255,0.10)', text: '#b4b4be' };
+
+export function clip(ctx: CanvasRenderingContext2D, p: Projection): void {
+  ctx.beginPath();
+  ctx.arc(p.cx, p.cy, p.r, 0, 2 * Math.PI);
+  ctx.clip();
+}
+
+function line(ctx: CanvasRenderingContext2D, p: Projection, pts: [number, number][]): void {
+  const v = [0, 0, 0];
+  const at = { x: 0, y: 0 };
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => {
+    unit(x, y, v, 0);
+    p.put(v, 0, at);
+    if (i) ctx.lineTo(at.x, at.y);
+    else ctx.moveTo(at.x, at.y);
+  });
+}
+
+/** Lugares de referencia: [lon, lat, nombre, lado del punto]. Sin lado es un nombre suelto. */
+export type Place = [number, number, string, ('l' | 'r')?];
+
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[]): void {
+  ctx.save();
+  clip(ctx, p);
+  ctx.fillStyle = INK.sea;
+  ctx.fillRect(p.cx - p.r, p.cy - p.r, 2 * p.r, 2 * p.r);
+  if (map) {
+    // las cuencas profundas, apenas más claras: se adivina la cuenca y la dorsal sin competir con los remolinos
+    for (const k of ['d1000', 'd3000', 'd5000'] as const) {
+      trace(ctx, p, map[k]);
+      ctx.fillStyle = INK[k];
+      ctx.fill('evenodd');
+    }
+    trace(ctx, p, [map.d1000].flat());
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+  }
+  const step = p.view.km > 2600 ? 20 : p.view.km > 900 ? 10 : 5;
+  ctx.strokeStyle = INK.grid;
+  ctx.lineWidth = 1;
+  for (let x = -120; x <= 60; x += step) {
+    line(ctx, p, Array.from({ length: 41 }, (_, i) => [x, -80 + i * 2.5] as [number, number]));
+    ctx.stroke();
+  }
+  for (let y = -80; y <= 20; y += step) {
+    line(ctx, p, Array.from({ length: 73 }, (_, i) => [-120 + i * 2.5, y] as [number, number]));
+    ctx.stroke();
+  }
+  if (map) {
+    trace(ctx, p, map.tierra);
+    ctx.fillStyle = INK.land;
+    ctx.fill('evenodd');
+    ctx.strokeStyle = INK.coast;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  // números de la grilla, sobre los dos ejes que pasan cerca del centro
+  ctx.font = "400 10px 'Fira Code', monospace";
+  ctx.fillStyle = INK.text;
+  ctx.textBaseline = 'middle';
+  const inside = (q: { x: number; y: number }, m: number) => Math.hypot(q.x - p.cx, q.y - p.cy) < p.r - m;
+  ctx.textAlign = 'right';
+  for (let y = -80; y <= 20; y += step) {
+    const a = p.invert(p.cx + p.r * 0.86, p.cy);
+    const q = p.point(a.lon, y);
+    if (inside(q, 14)) ctx.fillText(`${Math.abs(y)}°${y <= 0 ? 'S' : 'N'}`, q.x, q.y - 7);
+  }
+  ctx.textAlign = 'left';
+  for (let x = -120; x <= 60; x += step) {
+    const a = p.invert(p.cx, p.cy - p.r * 0.84);
+    const q = p.point(x, a.lat);
+    if (inside(q, 14)) ctx.fillText(`${Math.abs(x)}°${x < 0 ? west : x ? 'E' : ''}`, q.x + 4, q.y);
+  }
+  for (const [x, y, name, side] of places) {
+    const q = p.point(x, y);
+    // un nombre cortado por el borde confunde: o entra entero o no va
+    const w = ctx.measureText(name).width;
+    const from = q.x + (side === 'l' ? -6 - w : side === 'r' ? 6 : -w / 2);
+    if (![from, from + w].every((x) => inside({ x, y: q.y }, 6))) continue;
+    ctx.fillStyle = side ? '#fff' : '#8b8b98';
+    ctx.textAlign = side === 'l' ? 'right' : side === 'r' ? 'left' : 'center';
+    if (side) ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
+    ctx.fillText(name, q.x + (side === 'l' ? -6 : side === 'r' ? 6 : 0), q.y);
+  }
+  // la zona de la Confluencia
+  line(ctx, p, zone);
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = '#a8ff00';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Tres grosores según la amplitud (cm): los intensos se ven primero. */
+const WIDTHS = [1, 1.8, 3];
+const step = (cm: number) => (cm < 10 ? 0 : cm < 25 ? 1 : 2);
+
+export interface Drawn {
+  /** punto del remolino y posición en pantalla, para encontrar lo que hay bajo el cursor */
+  xy: Float32Array;
+  who: Int32Array;
+  at: Int32Array;
+  size: number;
+}
+
+/** Trayectorias de los remolinos dados. Dentro de la zona van tenues; al salir toman todo su color. */
+export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number }): Drawn {
+  let total = 0;
+  for (const i of list) total += t.n[i]!;
+  const d: Drawn = { xy: new Float32Array(2 * total), who: new Int32Array(total), at: new Int32Array(total), size: 0 };
+  // un trazo por tipo, grosor y lado de la zona: doce en total, cualquiera sea la cantidad de remolinos
+  const paths = Array.from({ length: 12 }, () => new Path2D());
+  const a = { x: 0, y: 0 };
+  for (const i of list) {
+    const s = t.start[i]!;
+    const n = t.n[i]!;
+    const k = t.kind[i]! * 6;
+    const out = t.out[i]!;
+    const last = o.until === undefined ? n - 1 : Math.min(n - 1, Math.floor(o.until - t.day0[i]!));
+    const first = o.from === undefined ? 0 : Math.max(0, Math.floor(o.from - t.day0[i]!));
+    let px = 0;
+    let py = 0;
+    for (let j = first; j <= last; j++) {
+      p.put(t.xyz, 3 * (s + j), a);
+      if (j > first) {
+        const path = paths[k + step(t.amp[s + j]!) + (j > out && out !== NEVER ? 3 : 0)]!;
+        path.moveTo(px, py);
+        path.lineTo(a.x, a.y);
+      }
+      px = a.x;
+      py = a.y;
+      d.xy[2 * d.size] = px;
+      d.xy[2 * d.size + 1] = py;
+      d.who[d.size] = i;
+      d.at[d.size++] = s + j;
+    }
+  }
+  ctx.save();
+  clip(ctx, p);
+  ctx.lineCap = 'round';
+  for (const outside of [0, 1])
+    for (let w = 0; w < 3; w++)
+      for (const k of [1, 0] as Kind[]) {
+        ctx.globalAlpha = o.dim * (outside ? [0.62, 0.85, 1][w]! : [0.2, 0.3, 0.42][w]!);
+        ctx.strokeStyle = COLORS[k];
+        ctx.lineWidth = WIDTHS[w]!;
+        ctx.stroke(paths[k * 6 + w + outside * 3]!);
+      }
+  ctx.restore();
+  return d;
+}
+
+/** Dibuja un remolino como un círculo de su tamaño real, con la flecha del giro: en el sur, el anticiclón va contra reloj. */
+export function drawEddy(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, i: number, when: number, strong: boolean): { x: number; y: number; r: number } | null {
+  const j = when - t.day0[i]!;
+  if (j < 0 || j > t.n[i]! - 1) return null;
+  const s = t.start[i]! + Math.floor(j);
+  const f = j - Math.floor(j);
+  const a = { x: 0, y: 0 };
+  p.put(t.xyz, 3 * s, a);
+  let { x, y } = a;
+  let rad = t.rad[s]!;
+  let amp = t.amp[s]!;
+  if (f > 0) {
+    p.put(t.xyz, 3 * (s + 1), a);
+    x += f * (a.x - x);
+    y += f * (a.y - y);
+    rad += f * (t.rad[s + 1]! - rad);
+    amp += f * (t.amp[s + 1]! - amp);
+  }
+  const r = Math.max(3, rad * p.k);
+  if (Math.hypot(x - p.cx, y - p.cy) > p.r + r) return null;
+  const k = t.kind[i] as Kind;
+  ctx.fillStyle = COLORS[k];
+  ctx.strokeStyle = COLORS[k];
+  ctx.globalAlpha = 0.12 + 0.4 * Math.min(1, amp / 40);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = strong ? 3 : 1.5;
+  ctx.stroke();
+  if (r > 7) {
+    const way = k === 0 ? -1 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x + r - 4, y - way * 4);
+    ctx.lineTo(x + r, y + way * 2);
+    ctx.lineTo(x + r + 4, y - way * 4);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  return { x, y, r };
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <title>eddySWA Scope · Remolinos que nacen en la Confluencia Brasil-Malvinas</title>
+    <meta name="description" content="Más de 60 años de remolinos nacidos en la Confluencia Brasil-Malvinas: cuántos son, a dónde van y cómo han cambiado. More than 60 years of eddies born in the Brazil-Malvinas Confluence." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="eddySWA Scope" />
+    <meta property="og:description" content="Más de 60 años de remolinos nacidos en la Confluencia Brasil-Malvinas." />
+    <meta property="og:url" content="https://sebacornnejo.github.io/eddyswa-scope/" />
+    <meta property="og:image" content="https://sebacornnejo.github.io/eddyswa-scope/img/portada.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="./fonts/fira-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/fira-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <h1 class="sr">eddySWA Scope</h1>
+    <header id="bridge">
+      <p id="brand" aria-hidden="true"><span>&gt;_</span> eddySWA<small>Scope</small></p>
+      <div id="reads"></div>
+      <div id="tools"></div>
+    </header>
+    <main>
+      <div id="stage"></div>
+      <div id="player"></div>
+      <div id="zoom"></div>
+      <aside id="dock" class="panel"></aside>
+      <aside id="card" class="panel" hidden></aside>
+      <section id="years"><canvas></canvas></section>
+      <section id="sheet" class="panel" hidden tabindex="-1"></section>
+      <div id="tip" hidden></div>
+      <div id="wait"></div>
+    </main>
+    <footer id="foot"></footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

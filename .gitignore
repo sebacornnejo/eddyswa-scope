@@ -1,0 +1,17 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.log
+/entorno/
+/datos/
+/trabajo/
+/almacen/
+/app/
+/publicacion/
+/.git-publicacion/
+/web/public/data/
+.netrc
+*.pem
+*.key
+.env*

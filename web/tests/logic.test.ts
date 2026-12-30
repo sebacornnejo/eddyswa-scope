@@ -1,0 +1,193 @@
+import { gzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { NEVER, type Filter } from '../src/contract';
+import { daily, decode, select, tally } from '../src/data/load';
+import { group, lastFull } from '../src/data/yearly';
+import { bearing, distance, Projection, unit } from '../src/lib/geo';
+import { median, trend, twoSided } from '../src/lib/stats';
+import { dateLabel, dayOf, iso, position, yearDays, yearFraction, yearOf, yearStart } from '../src/lib/time';
+import { angle, fraction } from '../src/rings/rings';
+import { clampYears, fromHash, state, toHash } from '../src/state';
+
+interface Fake {
+  born: string;
+  kind: 0 | 1;
+  lon: number[];
+  lat: number[];
+  out?: number;
+  marks?: number;
+}
+function file(list: Fake[], desde = '2000-01-01', hasta = '2003-12-31'): Uint8Array {
+  const N = list.length;
+  const M = list.reduce((a, x) => a + x.lon.length, 0);
+  let head = JSON.stringify({ v: 1, id: 'modelo', desde, hasta, remolinos: N, puntos: M, minimo: 28, zona: [[-55, -36], [-46, -36]] });
+  while (head.length % 4) head += ' ';
+  const diff = (v: number[]) => v.map((x, i) => Math.round(x * 100) - (i ? Math.round(v[i - 1]! * 100) : 0));
+  const parts: ArrayBufferView[] = [
+    new Uint32Array([head.length]),
+    new TextEncoder().encode(head),
+    Int32Array.from(list, (x) => dayOf(x.born)),
+    Uint16Array.from(list, (x) => x.lon.length),
+    Uint16Array.from(list, (x) => x.out ?? NEVER),
+    Int16Array.from(list.flatMap((x) => diff(x.lon))),
+    Int16Array.from(list.flatMap((x) => diff(x.lat))),
+    Uint16Array.from({ length: M }, () => 123),
+    Uint8Array.from(list, (x) => x.kind),
+    Uint8Array.from(list, (x) => x.marks ?? 0),
+    Uint8Array.from({ length: M }, () => 40),
+    Uint8Array.from({ length: M }, () => 55),
+  ];
+  const all = new Uint8Array(parts.reduce((a, p) => a + p.byteLength, 0));
+  let at = 0;
+  for (const p of parts) {
+    all.set(new Uint8Array(p.buffer, p.byteOffset, p.byteLength), at);
+    at += p.byteLength;
+  }
+  return all;
+}
+const straight = (n: number, lon: number, lat: number, dx: number, dy = 0) => ({ lon: Array.from({ length: n }, (_, i) => lon + i * dx), lat: Array.from({ length: n }, (_, i) => lat + i * dy) });
+const sample: Fake[] = [
+  { born: '2000-03-01', kind: 0, ...straight(80, -52, -40, 0.1), out: 60 },
+  { born: '2000-12-20', kind: 1, ...straight(30, -50, -41, 0) },
+  { born: '2001-06-01', kind: 1, ...straight(200, -50, -42, 0, -0.01), marks: 1 },
+  { born: '2003-11-15', kind: 0, ...straight(47, -51, -38, 0.02), marks: 2 },
+];
+const all: Filter = { kind: 'all', life: 28, route: 'all' };
+
+describe('fechas', () => {
+  it('va y vuelve entre fecha y día', () => {
+    for (const d of ['1950-01-01', '1958-01-01', '1960-02-29', '2023-12-31', '2026-05-15']) expect(iso(dayOf(d))).toBe(d);
+    expect(dayOf('1958-01-01')).toBe(2922);
+    expect(yearDays(2000)).toBe(366);
+    expect(yearOf(yearStart(1987))).toBe(1987);
+    expect(yearOf(yearStart(1987) - 1)).toBe(1986);
+    expect(yearFraction(yearStart(1999))).toBe(0);
+  });
+  it('escribe en los dos idiomas', () => {
+    expect(dateLabel(dayOf('1987-03-12'), 'es')).toBe('12 mar 1987');
+    expect(dateLabel(dayOf('1987-03-12'), 'en')).toBe('12 Mar 1987');
+    expect(position(-52.13, -40.18, 'es')).toBe('40,2°S 52,1°O');
+    expect(position(-52.13, -40.18, 'en')).toBe('40.2°S 52.1°W');
+  });
+});
+
+describe('proyección', () => {
+  const p = new Projection({ lon: -46, lat: -42, km: 1500 }, 400, 300, 250);
+  it('invierte lo que proyecta', () => {
+    for (const [x, y] of [[-46, -42], [-60, -35], [-30, -50], [-52, -38.5]] as const) {
+      const q = p.point(x, y);
+      const r = p.invert(q.x, q.y);
+      expect(r.lon).toBeCloseTo(x, 4);
+      expect(r.lat).toBeCloseTo(y, 4);
+    }
+  });
+  it('conserva el área: un grado cuadrado ocupa lo mismo por km² en el centro y en el borde', () => {
+    const area = (x: number, y: number) => {
+      const c = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].map(([a, b]) => p.point(a!, b!));
+      const s = Math.abs(c.reduce((q, a, i) => q + a.x * c[(i + 1) % 4]!.y - c[(i + 1) % 4]!.x * a.y, 0) / 2);
+      return s / (Math.sin(((y + 1) * Math.PI) / 180) - Math.sin((y * Math.PI) / 180));
+    };
+    expect(area(-60, -55) / area(-46, -42)).toBeCloseTo(1, 2);
+    expect(area(-30, -30) / area(-46, -42)).toBeCloseTo(1, 2);
+  });
+  it('mide distancias y rumbos', () => {
+    expect(distance(-50, -40, -50, -41)).toBeCloseTo(111.19, 1);
+    expect(distance(-50, -40, -49, -40)).toBeCloseTo(85.18, 1);
+    expect(bearing(-50, -40, -50, -41)).toBeCloseTo(180, 5);
+    expect(bearing(-50, 0, -49, 0)).toBeCloseTo(90, 5);
+    const v = [0, 0, 0];
+    unit(-50, -40, v, 0);
+    expect(Math.hypot(...v)).toBeCloseTo(1, 6);
+  });
+});
+
+describe('datos', () => {
+  for (const [name, raw] of [['comprimidos', gzipSync(file(sample))], ['sin comprimir', file(sample)]] as const)
+    it(`lee archivos ${name}`, () => {
+      const t = decode(raw);
+      expect(t.count).toBe(4);
+      expect(t.id).toEqual(['A2000-01', 'C2000-01', 'C2001-01', 'A2003-01']);
+      expect(t.lon[79]).toBeCloseTo(-44.1, 4);
+      expect(t.amp[0]).toBeCloseTo(12.3, 4);
+      expect(t.rad[0]).toBe(80);
+      expect(t.vel[0]).toBeCloseTo(0.55, 5);
+      expect(t.far[0]).toBeCloseTo(distance(-52, -40, -44.1, -40), 0);
+      expect([t.y0, t.y1]).toEqual([2000, 2003]);
+    });
+  it('rechaza un archivo cortado', () => expect(() => decode(file(sample).slice(0, -5))).toThrow());
+
+  const t = decode(file(sample));
+  it('filtra por tipo, vida, recorrido, años y ventana', () => {
+    expect(select(t, all, 2000, 2003, [0, 1])).toEqual([0, 1, 2, 3]);
+    expect(select(t, { ...all, kind: 1 }, 2000, 2003, [0, 1])).toEqual([1, 2]);
+    expect(select(t, { ...all, life: 70 }, 2000, 2003, [0, 1])).toEqual([0, 2]);
+    expect(select(t, { ...all, route: 'out' }, 2000, 2003, [0, 1])).toEqual([0]);
+    expect(select(t, { ...all, route: 'far' }, 2000, 2003, [0, 1])).toEqual([0]);
+    expect(select(t, all, 2001, 2003, [0, 1])).toEqual([2, 3]);
+    expect(select(t, all, 2000, 2003, [0.1, 0.5])).toEqual([0, 2]);
+  });
+  it('cuenta los vivos de cada día, también de un año al otro', () => {
+    const d = daily(t, all, 2000, 2001);
+    const at = (s: string) => dayOf(s) - d.from;
+    expect(d.inside[0][at('2000-02-29')]).toBe(0);
+    expect(d.inside[0][at('2000-03-01')]).toBe(1);
+    expect(d.outside[0][at('2000-03-01') + 59]).toBe(0);
+    expect(d.outside[0][at('2000-03-01') + 60]).toBe(1);
+    expect(d.outside[0][at('2000-03-01') + 80]).toBe(0);
+    expect(d.inside[1][at('2001-01-18')]).toBe(1);
+    expect(d.inside[1][at('2001-01-19')]).toBe(0);
+    const only = daily(t, all, 2001, 2001);
+    expect(only.inside[1][0]).toBe(1);
+  });
+  it('resume por año', () => {
+    const r = tally(t, all);
+    expect([...r.born[0]]).toEqual([1, 0, 0, 1]);
+    expect([...r.born[1]]).toEqual([1, 1, 0, 0]);
+    expect([...r.left[0]]).toEqual([1, 0, 0, 0]);
+    expect(lastFull(t, all)).toBe(2002);
+    const g = group(t, all, [0, 1], (y) => y);
+    expect(g.get(2001)![1]).toMatchObject({ born: 1, life: 200, left: 0 });
+    expect(g.get(2000)![0].left).toBe(100);
+  });
+});
+
+describe('tendencias', () => {
+  it('encuentra una pendiente conocida y no se deja llevar por un valor raro', () => {
+    const x = Array.from({ length: 40 }, (_, i) => 1980 + i);
+    const y = x.map((v, i) => 5 + 0.3 * (v - 1980) + (i % 2 ? 0.1 : -0.1));
+    y[20] = 500;
+    const t = trend(x, y)!;
+    expect(t.slope).toBeCloseTo(3, 1);
+    expect(t.p).toBeLessThan(0.001);
+  });
+  it('no ve tendencia donde no la hay', () => {
+    const x = Array.from({ length: 40 }, (_, i) => i);
+    expect(trend(x, x.map((i) => Math.sin(i * 2.4)))!.p).toBeGreaterThan(0.3);
+    expect(trend([1, 2, 3], [1, 2, 3])).toBeNull();
+  });
+  it('usa bien la normal y la mediana', () => {
+    expect(twoSided(1.96)).toBeCloseTo(0.05, 3);
+    expect(twoSided(0)).toBeCloseTo(1, 6);
+    expect(median([3, 1, 2, 10])).toBe(2.5);
+  });
+});
+
+describe('anillos y dirección', () => {
+  it('el ángulo y la fracción del año son inversos, y el corte cae en un extremo', () => {
+    for (const f of [0, 0.1, 0.25, 0.5, 0.77, 1]) expect(fraction(angle(f))).toBeCloseTo(f, 9);
+    expect([0, 1]).toContain(fraction(-Math.PI / 2 + 0.001));
+  });
+  it('nunca junta más de diez años ni sale de la serie', () => {
+    const t = decode(file(sample, '1958-01-01', '2023-12-31'));
+    expect(clampYears(t, 1990, 2010)).toEqual([2001, 2010]);
+    expect(clampYears(t, 1900, 1960)).toEqual([1958, 1960]);
+    expect(clampYears(t, 2030, 2040)).toEqual([2023, 2023]);
+  });
+  it('la dirección guarda y recupera lo que se ve', () => {
+    Object.assign(state, { source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
+    expect(fromHash(toHash())).toEqual({ source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
+  });
+  it('ignora direcciones rotas', () => {
+    expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 70, route: 'all' } });
+  });
+});
