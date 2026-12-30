@@ -113,7 +113,7 @@ export interface Drawn {
 }
 
 /** Trayectorias de los remolinos dados. Dentro de la zona van tenues; al salir toman todo su color. */
-export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number; every?: number }): Drawn {
+export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number; every?: number; glow?: boolean }): Drawn {
   const every = o.every ?? 1;
   let total = 0;
   for (const i of list) total += t.n[i]!;
@@ -153,10 +153,16 @@ export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Trac
   clip(ctx, p);
   ctx.lineCap = every > 1 ? 'butt' : 'round';
   ctx.lineJoin = every > 1 ? 'bevel' : 'round';
+  if (o.glow)
+    for (const [i, path] of paths.entries()) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = WIDTHS[i % 3]! + 3;
+      ctx.stroke(path);
+    }
   for (const outside of [0, 1])
     for (let w = 0; w < 3; w++)
       for (const k of [1, 0] as Kind[]) {
-        ctx.globalAlpha = o.dim * (outside ? [0.62, 0.85, 1][w]! : [0.2, 0.3, 0.42][w]!);
+        ctx.globalAlpha = o.glow ? 1 : o.dim * (outside ? [0.7, 0.88, 1][w]! : [0.3, 0.42, 0.55][w]!);
         ctx.strokeStyle = COLORS[k];
         ctx.lineWidth = WIDTHS[w]!;
         ctx.stroke(paths[k * 6 + w + outside * 3]!);

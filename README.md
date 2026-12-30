@@ -8,7 +8,7 @@ Remolinos que nacen en la Confluencia Brasil-Malvinas, uno por uno, durante más
 
 Hermana de [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) y [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). Es histórica: no se actualiza todos los días.
 
-- **Mapa redondo** con las trayectorias de hasta diez años juntos, y anillos que muestran cuántos remolinos había cada día.
+- **Mapa redondo** con las trayectorias de uno a tres años, y un anillo por año donde cada arco es un remolino, del nacimiento al final.
 - **Todos, anticiclónicos o ciclónicos**, por duración y por recorrido.
 - **Ficha de cada remolino:** dónde nació, cuánto vivió, hasta dónde llegó y si retiene su agua.
 - **Historia:** cómo cambian los nacimientos, la vida, la distancia y la latitud de la Confluencia.
@@ -67,7 +67,7 @@ Eddies born in the Brazil-Malvinas Confluence, one by one, over more than 60 yea
 
 Sister site of [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) and [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). It is historical and is not updated daily.
 
-- **Round map** with the tracks of up to ten years at once, and rings showing how many eddies were alive each day.
+- **Round map** with the tracks of one to three years, and one ring per year where each arc is an eddy, from birth to end.
 - **All, anticyclonic or cyclonic**, by lifetime and by journey.
 - **A card for each eddy:** where it was born, how long it lived, how far it got and whether it holds its water.
 - **History:** how births, lifetime, distance and the latitude of the Confluence change.

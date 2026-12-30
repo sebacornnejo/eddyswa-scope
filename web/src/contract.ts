@@ -11,7 +11,8 @@ export type Route = 'all' | 'out' | 'far';
 export const LIVES = [28, 70, 180] as const;
 export type MinLife = (typeof LIVES)[number];
 export const FAR_KM = 500;
-export const MAX_YEARS = 10;
+/** Más de tres anillos ya no se leen: los arcos quedan demasiado finos. */
+export const MAX_YEARS = 3;
 export const NEVER = 65535;
 
 export const COLORS: Record<Kind, string> = { 0: '#ff7a3d', 1: '#39b6ff' };

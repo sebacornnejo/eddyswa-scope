@@ -2,11 +2,12 @@
  * El escenario: cuatro lienzos superpuestos (mapa, trayectorias, anillos, movimiento) y los gestos sobre ellos.
  * Cada lienzo se redibuja solo cuando cambia algo que le toca.
  */
-import { MAX_YEARS, type Kind, type Tracks } from '../contract';
+import type { Kind, Tracks } from '../contract';
 import { daily, passes, type Daily } from '../data/load';
 import { Projection } from '../lib/geo';
 import { months, yearDays, yearOf, yearStart } from '../lib/time';
-import { angle, drawCursor, drawRings, fraction, radius, spacing, type Geometry, type State0 } from '../rings/rings';
+import { lanes, type Lanes } from '../rings/lanes';
+import { angle, arcAt, band, drawCursor, drawPicked, drawRings, fraction, handle, spacing, type Geometry, type State0 } from '../rings/rings';
 import { set, state } from '../state';
 import type { Basemap } from './basemap';
 import { clip, drawBase, drawEddy, drawTracks, type Drawn, type Place } from './lens';
@@ -36,6 +37,9 @@ export class Stage {
   private drawn: Drawn | null = null;
   private live: { i: number; x: number; y: number; r: number }[] = [];
   private days: { key: string; d: Daily } | null = null;
+  private rows: { key: string; l: Lanes } | null = null;
+  /** remolino bajo el cursor: se resalta a la vez en el mapa y en su anillo */
+  private hot = -1;
   private pointers = new Map<number, { x: number; y: number }>();
   private drag: null | { mode: 'pan' | 'time' | 'w0' | 'w1'; moved: boolean; x: number; y: number } = null;
   g: Geometry = { cx: 0, cy: 0, lens: 1, inner: 1, outer: 1, small: false };
@@ -47,6 +51,8 @@ export class Stage {
   constructor(
     private host: HTMLElement,
     private words: () => { west: string; places: Place[] },
+    /** lo que tapan los paneles a cada lado */
+    private taken: () => { left: number; right: number },
   ) {
     this.el = {} as Record<LayerName, HTMLCanvasElement>;
     this.ctx = {} as Record<LayerName, CanvasRenderingContext2D>;
@@ -79,15 +85,35 @@ export class Stage {
       this.el[k].height = Math.round(h * dpr);
       this.ctx[k].setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    this.layout();
+    this.mark();
+  }
+
+  /** Centra los anillos en la página y los corre solo si un panel los taparía. Con menos años, el mapa crece. */
+  layout(): void {
+    const { clientWidth: w, clientHeight: h } = this.host;
+    const { left, right } = this.taken();
     const small = Math.min(w, h) < 560;
-    const out = Math.min(w, h) / 2 - (small ? 19 : 30);
-    // en el teléfono el mapa se lleva más lugar que los anillos
-    this.g = { cx: w / 2, cy: h / 2, outer: out, inner: out * (small ? 0.8 : 0.755), lens: out * (small ? 0.785 : 0.74), small };
+    const edge = small ? 19 : 30;
+    const outer = Math.min(h, w - right) / 2 - edge;
+    const inner = outer * (1 - band(state.y1 - state.y0 + 1, small));
+    const cx = Math.min(Math.max(w / 2, left + outer + edge), w - right - outer - edge);
+    const g: Geometry = { cx, cy: h / 2, outer, inner, lens: inner - (small ? 3 : 5), small };
+    if (JSON.stringify(g) === JSON.stringify(this.g)) return;
+    this.g = g;
+    this.host.dataset.g = [g.cx, g.cy, g.lens, g.inner, g.outer].map((v) => v.toFixed(1)).join();
     this.mark();
   }
 
   private ringState(): State0 {
-    return { y0: state.y0, y1: state.y1, window: state.window, kind: state.filter.kind };
+    return { y0: state.y0, y1: state.y1, window: state.window };
+  }
+
+  private lanes(t: Tracks): Lanes {
+    const f = state.filter;
+    const key = [t.head.id, state.y0, state.y1, f.kind, f.life, f.route, state.window].join();
+    if (this.rows?.key !== key) this.rows = { key, l: lanes(t, f, state.y0, state.y1, new Set(this.list)) };
+    return this.rows.l;
   }
 
   private daily(t: Tracks): Daily {
@@ -143,7 +169,7 @@ export class Stage {
     }
     if (this.dirty.has('rings')) {
       const c = wipe('rings');
-      if (t) drawRings(c, this.g, this.daily(t), this.ringState(), months(state.lang));
+      if (t) drawRings(c, this.g, t, this.lanes(t), this.ringState(), months(state.lang), this.picked() >= 0);
     }
     if (this.dirty.has('live')) this.drawLive(wipe('live'), p);
     this.dirty.clear();
@@ -183,6 +209,8 @@ export class Stage {
     if (pick >= 0) this.ends(c, p, t, pick);
     if (state.labels || pick >= 0) this.labels(c, p, t, pick);
     c.restore();
+    if (this.hot >= 0 && this.hot !== pick && !state.playing) drawTracks(c, p, t, [this.hot], { dim: 1, glow: true });
+    for (const i of new Set([this.hot, pick])) if (i >= 0) drawPicked(c, this.g, t, this.lanes(t), this.ringState(), i);
     const y = yearOf(state.t);
     drawCursor(c, this.g, this.ringState(), y, (state.t - yearStart(y)) / yearDays(y));
   }
@@ -271,7 +299,7 @@ export class Stage {
     const reach = touch ? 24 : 12;
     const near = (a: number, r: number) => Math.hypot(g.cx + Math.cos(a) * r - x, g.cy + Math.sin(a) * r - y);
     const y0 = yearOf(state.t);
-    const time = near(angle((state.t - yearStart(y0)) / yearDays(y0)), radius(g, state.y1 - state.y0 + 1, y0 - state.y0));
+    const time = near(angle((state.t - yearStart(y0)) / yearDays(y0)), handle(g, state.y1 - state.y0 + 1, y0 - state.y0));
     const [w0, w1] = [near(angle(state.window[0]), g.outer + 3), near(angle(state.window[1]), g.outer + 3)];
     const best = Math.min(time, w0, w1);
     if (best > reach) return null;
@@ -344,11 +372,17 @@ export class Stage {
       if (e.type === 'pointerup' && d && !d.moved && d.mode === 'pan') {
         const f = this.find(q.x, q.y, e.pointerType === 'mouse' ? 9 : 22);
         this.choose(f);
+      } else if (e.type === 'pointerup' && d && !d.moved && d.mode === 'time') {
+        const f = this.arc(q.x, q.y, e.pointerType === 'mouse' ? 3 : 9);
+        if (f) this.choose(f);
       }
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', () => this.onHover(null));
+    el.addEventListener('pointerleave', () => {
+      this.heat(-1);
+      this.onHover(null);
+    });
     el.addEventListener(
       'wheel',
       (e) => {
@@ -388,13 +422,25 @@ export class Stage {
     set({ pick: t.id[f.i]!, t: state.playing ? state.t : day, panel: 'none' });
   }
 
+  private arc(x: number, y: number, reach: number): { i: number; at: number } | null {
+    const t = this.tracks;
+    const a = t && arcAt(this.g, t, this.lanes(t), this.ringState(), x, y, reach);
+    return a ? { i: a.i, at: t.start[a.i]! + a.day - t.day0[a.i]! } : null;
+  }
+
+  private heat(i: number): void {
+    if (this.hot === i) return;
+    this.hot = i;
+    this.mark('live');
+  }
+
   private hover(q: { x: number; y: number }): void {
-    const f = this.find(q.x, q.y, 9);
     const grip = this.grip(q.x, q.y, false);
+    const f = this.find(q.x, q.y, 9) ?? (grip ? null : this.arc(q.x, q.y, 3));
+    this.heat(f ? f.i : -1);
     const day = f || grip ? null : this.dayAt(q.x, q.y, false);
     this.el.live.style.cursor = f || grip || day !== null ? 'pointer' : Math.hypot(q.x - this.g.cx, q.y - this.g.cy) < this.g.lens ? 'grab' : 'default';
     this.onHover(f ? { ...q, eddy: f } : day !== null ? { ...q, day } : null);
   }
 }
 
-export { MAX_YEARS };

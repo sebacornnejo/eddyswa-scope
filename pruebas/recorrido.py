@@ -12,23 +12,34 @@ async def abrir(p, w, h, movil=False, hash_='', idioma='es-AR'):
     await q.goto(URL+hash_); await q.wait_for_selector('#player button', timeout=30000); await q.wait_for_timeout(700); return b, q
 num = lambda s: int(re.sub(r'\D', '', s) or 0)
 async def nacidos(q): return num(await q.locator('#reads b').first.evaluate('e => e.firstChild.textContent'))
-async def geo(q): return await q.evaluate("""() => { const r = document.querySelector('#stage').getBoundingClientRect(), s = Math.min(r.width, r.height) < 560, o = Math.min(r.width, r.height)/2-(s?19:30); return {x: r.left+r.width/2, y: r.top+r.height/2, o, i: o*(s?.8:.755), l: o*(s?.785:.74)} }""")
+async def geo(q): return await q.evaluate("""() => { const e = document.querySelector('#stage'), r = e.getBoundingClientRect(), [x, y, l, i, o] = e.dataset.g.split(',').map(Number); return {x: r.left+x, y: r.top+y, l, i, o} }""")
+async def menu(q):
+    if not await q.locator('#dock').is_visible(): await q.click('#tab button'); await q.wait_for_timeout(250)
+async def lleno(q):  # un punto sobre un arco: donde el cursor muestra el nombre de un remolino
+    g = await geo(q)
+    for k in range(300):
+        x, y = en_anillo(g, (k*.0618) % .96+.02, g['i']+(g['o']-g['i'])*((k*.37) % 1)); await q.mouse.move(x, y); await q.wait_for_timeout(8)
+        if not await q.locator('#tip').is_hidden() and re.match(r'[AC]\d{4}-', await q.inner_text('#tip')): return x, y
 def en_anillo(g, f, r): a = -math.pi/2+math.radians(6.5)+f*math.radians(347); return g['x']+math.cos(a)*r, g['y']+math.sin(a)*r
 async def foto(q, n):
     if CAP: os.makedirs(CAP, exist_ok=True); await q.screenshot(path=f'{CAP}/{n}.png')
-async def desborde(q): return await q.evaluate("""() => { const w = innerWidth, m = []; for (const e of document.querySelectorAll('#bridge *, #dock *, #card *, #player *, #zoom *, #sheet *, #foot *')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('.scroll') && !e.closest('svg') && (r.right > w+1 || r.left < -1)) m.push(e.tagName+'.'+e.className+' '+e.textContent.slice(0, 20)) } return m.slice(0, 4) }""")
+async def desborde(q): return await q.evaluate("""() => { const w = innerWidth, m = []; for (const e of document.querySelectorAll('#bridge *, #tab *, #legend *, #range *, #dock *, #card *, #player *, #zoom *, #sheet *, #foot *')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('.scroll') && !e.closest('svg') && (r.right > w+1 || r.left < -1)) m.push(e.tagName+'.'+e.className+' '+e.textContent.slice(0, 20)) } return m.slice(0, 4) }""")
 
 async def computadora(p):
     b, q = await abrir(p, 1440, 900); ini = await nacidos(q); ver(ini > 0, 'abre con remolinos', ini)
-    a, c = [num(await q.locator('#reads .opt2 b').nth(i).inner_text()) for i in (0, 1)]; ver(a+c == ini, 'los dos tipos suman el total', (a, c, ini))
-    await q.click('#dock .seg.tight button:nth-child(2)'); await q.wait_for_timeout(200); ver(await nacidos(q) == a, 'solo anticiclónicos'); await foto(q, 'anticiclonicos')
-    await q.click('#dock .seg.tight button:nth-child(3)'); await q.wait_for_timeout(200); ver(await nacidos(q) == c, 'solo ciclónicos')
-    await q.click('#dock .seg.tight button:nth-child(1)'); g4 = q.locator('#dock .group').nth(1).locator('button'); await g4.nth(0).click(); await q.wait_for_timeout(200); n4 = await nacidos(q); await g4.nth(2).click(); await q.wait_for_timeout(200); n6 = await nacidos(q); ver(n4 >= ini >= n6 and n4 > n6, 'más vida mínima, menos remolinos', (n4, ini, n6)); await g4.nth(1).click()
-    r = q.locator('#dock .group').nth(2).locator('button'); await r.nth(1).click(); await q.wait_for_timeout(200); s = await nacidos(q); await r.nth(2).click(); await q.wait_for_timeout(200); l = await nacidos(q); ver(ini >= s >= l, 'los filtros de recorrido se van cerrando', (ini, s, l)); await r.nth(0).click()
+    a, c = [num(await q.locator('#reads button b').nth(i).inner_text()) for i in (1, 2)]; ver(a+c == ini, 'los dos tipos suman el total', (a, c, ini))
+    ver(not await q.locator('#dock').is_visible(), 'el menú abre plegado'); T = q.locator('#reads button')
+    async def arcos():  # colores que hay de verdad en el lienzo de los anillos
+        return await q.evaluate("""() => { const c = document.querySelectorAll('#stage canvas')[2], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let a = 0, b = 0; for (let i = 0; i < d.length; i += 4) if (d[i+3] > 60) { if (d[i] > d[i+2]+90) a++; else if (d[i+2] > d[i]+90 && d[i+1] > 80) b++ } return [a, b] }""")
+    x = await arcos(); ver(min(x) > 500, 'hay arcos de los dos tipos', x); await T.nth(1).click(); await q.wait_for_timeout(250); x = await arcos(); ver(x[0] > 500 and x[1] < 40 and await T.nth(1).get_attribute('aria-pressed') == 'true', 'solo anticiclónicos', x); await foto(q, 'anticiclonicos')
+    await T.nth(2).click(); await q.wait_for_timeout(250); x = await arcos(); ver(x[1] > 500 and x[0] < 40 and await nacidos(q) == ini, 'solo ciclónicos, y los números no cambian', x); await T.nth(0).click()
+    await menu(q); await foto(q, 'menu'); await q.mouse.move(150, 200); await q.wait_for_timeout(100); await q.mouse.move(720, 300); await q.wait_for_timeout(1400); ver(not await q.locator('#dock').is_visible(), 'el menú se pliega solo al salir'); await menu(q); await q.mouse.click(260, 640); await q.wait_for_timeout(250); ver(not await q.locator('#dock').is_visible(), 'y al tocar afuera'); await menu(q)
+    g4 = q.locator('#dock .group').nth(0).locator('button'); await g4.nth(0).click(); await q.wait_for_timeout(200); n4 = await nacidos(q); await g4.nth(2).click(); await q.wait_for_timeout(200); n6 = await nacidos(q); ver(n4 >= ini >= n6 and n4 > n6, 'más vida mínima, menos remolinos', (n4, ini, n6)); await g4.nth(1).click()
+    r = q.locator('#dock .group').nth(1).locator('button'); await r.nth(1).click(); await q.wait_for_timeout(200); s = await nacidos(q); await r.nth(2).click(); await q.wait_for_timeout(200); l = await nacidos(q); ver(ini >= s >= l, 'los filtros de recorrido se van cerrando', (ini, s, l)); await r.nth(0).click()
     g = await geo(q); x, y = en_anillo(g, 1, g['o']+3); await q.mouse.move(x, y); await q.mouse.down(); x, y = en_anillo(g, .5, g['o']+3)
     for f in (.95, .85, .7, .6, .5): await q.mouse.move(*en_anillo(g, f, g['o']+3))
-    await q.mouse.up(); await q.wait_for_timeout(250); v = await nacidos(q); ver(0 < v < ini, 'la ventana del año filtra', (v, ini)); ver(await q.locator('#dock .between').count() == 1, 'dice entre qué fechas'); await foto(q, 'ventana'); await q.click('#dock .between button'); await q.wait_for_timeout(200); ver(await nacidos(q) == ini, 'vuelve al año entero')
-    f0 = await q.inner_text('#player .date'); await q.mouse.click(*en_anillo(g, .2, (g['i']+g['o'])/2)); await q.wait_for_timeout(200); f1 = await q.inner_text('#player .date'); ver(f0 != f1 and 'mar' in f1, 'tocar un anillo cambia la fecha', (f0, f1))
+    await q.mouse.up(); await q.wait_for_timeout(250); v = await nacidos(q); ver(0 < v < ini, 'la ventana del año filtra', (v, ini)); await menu(q); ver(await q.locator('#dock .between').count() == 1, 'dice entre qué fechas'); await foto(q, 'ventana'); await q.click('#dock .between button'); await q.wait_for_timeout(200); ver(await nacidos(q) == ini, 'vuelve al año entero')
+    await q.keyboard.press('Escape'); f0 = await q.inner_text('#player .date'); await q.mouse.click(*en_anillo(g, .2, (g['i']+g['o'])/2)); await q.wait_for_timeout(200); await q.keyboard.press('Escape'); await q.wait_for_timeout(200); f1 = await q.inner_text('#player .date'); ver(f0 != f1 and 'mar' in f1, 'tocar un anillo cambia la fecha', (f0, f1))
     await q.click('#player button.go'); await q.wait_for_timeout(1500); f2 = await q.inner_text('#player .date'); await foto(q, 'corre'); await q.click('#player button.go'); ver(f2 != f1, 'reproduce', (f1, f2)); await q.wait_for_timeout(200); f3 = await q.inner_text('#player .date'); await q.wait_for_timeout(300); ver(f3 == await q.inner_text('#player .date'), 'pausa')
     await q.keyboard.press('ArrowRight'); await q.keyboard.press('ArrowRight'); await q.wait_for_timeout(200); ver(f3 != await q.inner_text('#player .date'), 'las flechas mueven la fecha')
     h = None
@@ -39,16 +50,23 @@ async def computadora(p):
     if h: await q.mouse.click(*h); await q.wait_for_timeout(300); ver(await q.locator('#card').is_visible(), 'la ficha se abre'); n = await q.inner_text('#card h2'); ver(re.fullmatch(r'[AC]\d{4}-\d{2,3}', n.strip()) is not None, 'la ficha tiene nombre', n); await foto(q, 'ficha')
     await q.wait_for_timeout(400); u = q.url; ver('e='+n.strip() in u, 'la dirección lo recuerda', u); await q.click('#card .act.solid'); await q.wait_for_timeout(700); ver('❚❚' in await q.inner_text('#player button.go'), 'repite su recorrido'); await q.keyboard.press(' '); await q.click('#card .act:not(.solid) >> nth=0'); await q.wait_for_timeout(300); await foto(q, 'centrado')
     await q.keyboard.press('Escape'); await q.wait_for_timeout(200); ver(not await q.locator('#card').is_visible(), 'Escape cierra la ficha'); await q.click('#zoom button:last-child')
+    p1 = await lleno(q); ver(p1 is not None, 'el cursor sobre un arco dice qué remolino es')
+    if p1: nom = (await q.inner_text('#tip')).split()[0]; await foto(q, 'arco'); await q.mouse.click(*p1); await q.wait_for_timeout(300); ver(await q.locator('#card').is_visible() and nom in await q.inner_text('#card h2'), 'tocar un arco abre ese remolino', nom); await foto(q, 'arco-elegido'); m = await desborde(q); ver(not m, 'ficha sin desbordes', m); await q.keyboard.press('Escape'); await q.wait_for_timeout(200)
+    R = q.locator('#range button')
+    async def per(): await q.wait_for_timeout(200); return (await q.inner_text('#reads small >> nth=0'))[-9:]
+    v0 = await per(); await R.nth(0).click(); v1 = await per(); await R.nth(2).click(); v2 = await per(); ver(v0 == v2 != v1, 'un año antes y uno después', (v0, v1, v2)); largo = set()
+    for _ in range(3): await R.nth(1).click(); await per(); largo.add(await R.nth(1).inner_text())
+    ver(len(largo) == 3 and await per() == v0, 'uno, dos o tres años', largo)
     y0 = await q.inner_text('#reads small >> nth=0'); bx = await q.locator('#years canvas').bounding_box(); await q.mouse.click(bx['x']+bx['width']*.6, bx['y']+bx['height']*.3); await q.wait_for_timeout(300); y1 = await q.inner_text('#reads small >> nth=0'); ver(y0 != y1, 'tocar los años cambia el período', (y0, y1))
     await q.click('#tools button:nth-child(2)'); await q.wait_for_timeout(400); ver(await q.locator('#sheet .chart').count() >= 5, 'historia con sus gráficos', await q.locator('#sheet .chart').count()); ver(await q.locator('#sheet tbody tr').count() >= 2, 'tabla por década'); await foto(q, 'historia'); m = await desborde(q); ver(not m, 'historia sin desbordes', m)
     c0 = await q.locator('#sheet .chart svg').first.bounding_box(); await q.mouse.click(c0['x']+c0['width']*.7, c0['y']+60); await q.wait_for_timeout(300); ver(not await q.locator('#sheet').is_visible(), 'tocar un año del gráfico lleva a los anillos')
     await q.click('#tools button:last-child'); await q.wait_for_timeout(300); ver('COSIMA' in await q.inner_text('#sheet'), 'créditos'); await foto(q, 'acerca'); await q.keyboard.press('Escape')
-    await q.click('#tools button:nth-child(3)'); await q.wait_for_timeout(300); ver('Born in' in await q.inner_text('#reads') and await q.evaluate('document.documentElement.lang') == 'en', 'inglés'); await foto(q, 'ingles')
+    await q.click('#tools button:nth-child(3)'); await q.wait_for_timeout(300); ver('Born in the Confluence' in await q.inner_text('#reads') and await q.evaluate('document.documentElement.lang') == 'en', 'inglés'); await foto(q, 'ingles')
     ver(not q.err, 'sin errores ni pedidos a terceros', q.err[:3]); await b.close()
     if h: b, q = await abrir(p, 1440, 900, hash_='#'+u.split('#')[1]); ver(await q.inner_text('#card h2') == n, 'el enlace compartido abre lo mismo'); await b.close()
 
 async def fuentes(p):
-    b, q = await abrir(p, 1440, 900); s = q.locator('#dock .group').nth(5).locator('button'); await s.nth(1).click(); await q.wait_for_timeout(1500); ver('19' in await q.inner_text('#reads small >> nth=0') or '20' in await q.inner_text('#reads small >> nth=0'), 'cambia a satélite'); ver(await nacidos(q) > 0, 'satélite con remolinos'); await foto(q, 'satelite'); ver(not q.err, 'satélite sin errores', q.err[:3])
+    b, q = await abrir(p, 1440, 900); await menu(q); s = q.locator('#dock .group').nth(2).locator('button'); await s.nth(1).click(); await q.wait_for_timeout(1500); ver('19' in await q.inner_text('#reads small >> nth=0') or '20' in await q.inner_text('#reads small >> nth=0'), 'cambia a satélite'); ver(await nacidos(q) > 0, 'satélite con remolinos'); await foto(q, 'satelite'); ver(not q.err, 'satélite sin errores', q.err[:3])
     await q.context.route('**/data/*.bin', lambda r: r.abort()); await q.goto('about:blank'); await q.goto(URL); await q.wait_for_timeout(800); ver(await q.locator('#wait button').is_visible(), 'sin conexión, avisa y ofrece reintentar'); await q.context.unroute('**/data/*.bin'); await q.click('#wait button'); await q.wait_for_selector('#player button'); ver(await nacidos(q) > 0, 'reintentar funciona'); await b.close()
 
 async def tamano(p, w, h, movil):

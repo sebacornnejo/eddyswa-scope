@@ -4,13 +4,14 @@ import { browserLang, dict } from './i18n';
 import { dateLabel, num, position, yearDays, yearOf, yearStart } from './lib/time';
 import { loadBasemap } from './map/basemap';
 import { Stage, type Hover } from './map/stage';
-import { clampYears, fromHash, HOME, set, setYears, state, subscribe, toHash } from './state';
+import { fitYears, fromHash, HOME, set, setYears, state, subscribe, toHash } from './state';
 import { renderBridge } from './ui/bridge';
 import { renderCard } from './ui/card';
-import { renderDock } from './ui/dock';
+import { autoFold, renderDock, renderTab } from './ui/dock';
 import { $, h, mount } from './ui/dom';
 import { renderDate, renderPlayer } from './ui/player';
 import type { Front } from './data/front';
+import { renderRange } from './ui/range';
 import { renderSheet } from './ui/sheet';
 import { Years } from './ui/years';
 
@@ -23,6 +24,8 @@ const remembered = (() => {
   }
 })();
 const wanted = fromHash(location.hash);
+// en el teléfono, un solo año: con más, los arcos quedan demasiado finos para el dedo
+if (wanted.y0 === undefined && Math.min(innerWidth, innerHeight) < 560) state.y0 = state.y1;
 Object.assign(state, wanted, { lang: remembered === 'es' || remembered === 'en' ? remembered : browserLang() });
 
 let tracks: Tracks | null = null;
@@ -44,8 +47,12 @@ const stage = new Stage($('stage'), () => {
       [-34, -36, d.places.ocean],
     ],
   };
+}, () => {
+  const [side, card] = [$('years'), $('card')];
+  const over = getComputedStyle(side).position === 'absolute';
+  return { left: over && !card.hidden ? card.offsetLeft + card.offsetWidth : 0, right: over ? side.offsetWidth : 0 };
 });
-const years = new Years($('years'));
+const years = new Years($('years').querySelector('.bars')!);
 
 // ------------------------------------------------ carga
 
@@ -68,7 +75,7 @@ async function open(): Promise<void> {
     const first = !tracks;
     tracks = stage.tracks = years.t = t;
     // los años pedidos pueden no existir en esta fuente
-    const [a, b] = clampYears(t, state.y0, state.y1);
+    const [a, b] = fitYears(t, state.y0, state.y1);
     if (first && state.t) state.t = Math.max(t.first, Math.min(t.last, state.t));
     state.y0 = a;
     state.y1 = b;
@@ -121,11 +128,13 @@ const home = () => set({ view: { ...HOME } });
 
 // ------------------------------------------------ dibujo
 
-let list: number[] = [];
+/** los elegidos de los dos tipos: los números de arriba no cambian al mirar uno solo */
+let every: number[] = [];
 function refresh(): void {
   const t = tracks;
   if (!t) return;
-  list = stage.list = select(t, state.filter, state.y0, state.y1, state.window);
+  every = select(t, { ...state.filter, kind: 'all' }, state.y0, state.y1, state.window);
+  stage.list = every.filter((i) => state.filter.kind === 'all' || t.kind[i] === state.filter.kind);
   years.tally = tally(t, state.filter);
   paint();
   stage.mark();
@@ -135,12 +144,16 @@ function paint(): void {
   const d = dict(state.lang);
   document.documentElement.lang = state.lang;
   document.title = `eddySWA Scope · ${d.tagline}`;
-  renderBridge(tracks, list);
+  renderBridge(tracks, every);
+  renderTab(tracks);
   renderDock(tracks);
+  renderRange(tracks);
   renderPlayer(!!tracks, { toggle, zoom: (by) => stage.zoom(by), home });
   document.body.classList.toggle('card-open', picked() >= 0);
+  document.body.classList.toggle('menu-open', state.panel === 'filters');
   renderCard(tracks, picked(), { center, replay });
   renderSheet(tracks, front);
+  stage.layout();
   mount($('foot'), h('span', {}, d.filters.sourceNote[state.source]), h('span', {}, state.source === 'modelo' ? 'ACCESS-OM2-01, COSIMA' : 'DUACS, Copernicus Marine'));
 }
 
@@ -231,6 +244,7 @@ addEventListener('keydown', (e) => {
 });
 
 paint();
+autoFold();
 void open();
 loadBasemap()
   .then((m) => {

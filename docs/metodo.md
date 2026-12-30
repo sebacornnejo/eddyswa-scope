@@ -32,6 +32,7 @@ Después, `coser.py` une trayectorias que quedaron cortadas porque el contorno s
 2. No estaba ya el primer día de la serie.
 3. Vive al menos 28 días.
 4. No se desprendió de un remolino que venía de afuera.
+5. No puede ser uno de afuera que se dejó de ver: se descarta si en los 10 días previos se perdió cerca otro del mismo giro que venía de afuera, con radio entre 0,5 y 2 veces y amplitud entre 0,4 y 2,5 veces la suya. «Cerca» es a menos de un radio más 5 km por día.
 
 Sale de la zona cuando pasa 7 días seguidos fuera.
 

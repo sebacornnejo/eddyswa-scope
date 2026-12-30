@@ -36,6 +36,9 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
   for (let i = 0; i < years; i++) {
     const y = y0 + i;
     if (y % 10) continue;
+    // donde está el marco van sus propios años
+    const clear = b.vertical ? 15 : 34;
+    const near = place(b, years, i) > place(b, years, from - y0) - clear && place(b, years, i) < place(b, years, to - y0 + 1) + clear - s;
     const a = Math.round(place(b, years, i)) + 0.5;
     ctx.beginPath();
     if (b.vertical) {
@@ -43,13 +46,13 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
       ctx.lineTo(b.w, a);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(y), left - 7, a + s / 2);
+      if (!near) ctx.fillText(String(y), left - 7, a + s / 2);
     } else {
       ctx.moveTo(a, 0);
       ctx.lineTo(a, b.h - 14);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(String(y), Math.min(a, b.w - 30), b.h - 3);
+      if (!near) ctx.fillText(String(y), Math.min(a, b.w - 30), b.h - 3);
     }
     ctx.stroke();
   }
@@ -72,9 +75,22 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
   ctx.fillStyle = '#a8ff00';
   if (b.vertical) {
     ctx.strokeRect(left - 1, a, b.w - left, z - a);
+    ctx.font = "700 12px 'Fira Code', monospace";
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    // si el marco es bajo, los dos números se separan lo justo para no pisarse
+    const [c, half] = [(a + z) / 2, Math.max(8, (z - a - s) / 2)];
+    if (from === to) ctx.fillText(String(from), left - 6, c);
+    else for (const [y, at] of [[from, c - half], [to, c + half]] as const) ctx.fillText(String(y), left - 6, at);
     for (const q of [a, z]) ctx.fillRect(mid - 12, q - 3, 24, 6);
   } else {
     ctx.strokeRect(a, 1, z - a, b.h - 17);
+    ctx.font = "700 11px 'Fira Code', monospace";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const text = from === to ? String(from) : `${from}–${to}`;
+    const w = ctx.measureText(text).width / 2;
+    ctx.fillText(text, Math.max(w, Math.min(b.w - w, (a + z) / 2)), b.h - 3);
     for (const q of [a, z]) ctx.fillRect(q - 3, mid - 12, 6, 24);
   }
 }

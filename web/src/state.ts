@@ -1,7 +1,7 @@
 import { LIVES, MAX_YEARS, type Filter, type KindFilter, type Lang, type MinLife, type Route, type SourceId, type Tracks, type View } from './contract';
 import { dayOf, iso, yearDays, yearStart } from './lib/time';
 
-export const HOME: View = { lon: -46, lat: -42, km: 1500 };
+export const HOME: View = { lon: -49, lat: -42, km: 1250 };
 
 export interface State {
   lang: Lang;
@@ -32,8 +32,9 @@ export const state: State = {
   lang: 'es',
   source: 'modelo',
   filter: { kind: 'all', life: 70, route: 'all' },
-  y0: 2019,
-  y1: 2023,
+  // los últimos años completos: a los nacidos a fines de 2023 no les da el tiempo de cumplir la vida mínima
+  y0: 2020,
+  y1: 2022,
   window: [0, 1],
   t: 0,
   playing: false,
@@ -76,7 +77,20 @@ export function clampYears(t: Tracks, y0: number, y1: number): [number, number] 
   return [Math.max(a, b - MAX_YEARS + 1), b];
 }
 
+/** El mismo largo de período, corrido lo necesario para que entre en la serie. */
+export function fitYears(t: Tracks, y0: number, y1: number): [number, number] {
+  const len = Math.min(MAX_YEARS, Math.abs(y1 - y0) + 1, t.y1 - t.y0 + 1);
+  const a = Math.max(t.y0, Math.min(t.y1 - len + 1, Math.max(y0, y1) - len + 1));
+  return [a, a + len - 1];
+}
+
 /** Cambia el período y deja el cursor en la misma época del año, dentro de lo elegido. */
+/** Cambia cuántos años se ven, sin mover el último. */
+export function setSpan(t: Tracks, n: number): void {
+  const b = Math.max(state.y1, t.y0 + n - 1);
+  setYears(t, b - n + 1, b);
+}
+
 export function setYears(t: Tracks, y0: number, y1: number): void {
   const [a, b] = clampYears(t, y0, y1);
   const from = yearStart(a);

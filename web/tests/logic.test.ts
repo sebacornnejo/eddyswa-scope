@@ -1,14 +1,15 @@
 import { gzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { NEVER, type Filter } from '../src/contract';
+import { MAX_YEARS, NEVER, type Filter } from '../src/contract';
 import { daily, decode, select, tally } from '../src/data/load';
 import { gapBetween } from '../src/data/front';
 import { group, lastFull } from '../src/data/yearly';
 import { bearing, distance, Projection, unit } from '../src/lib/geo';
 import { median, trend, twoSided } from '../src/lib/stats';
 import { dateLabel, dayOf, iso, position, yearDays, yearFraction, yearOf, yearStart } from '../src/lib/time';
-import { angle, fraction } from '../src/rings/rings';
-import { clampYears, fromHash, state, toHash } from '../src/state';
+import { lanes } from '../src/rings/lanes';
+import { angle, arcAt, band, fraction, laneRadius, rows, type Geometry } from '../src/rings/rings';
+import { clampYears, fitYears, fromHash, setSpan, state, toHash } from '../src/state';
 
 interface Fake {
   born: string;
@@ -178,11 +179,17 @@ describe('anillos y dirección', () => {
     for (const f of [0, 0.1, 0.25, 0.5, 0.77, 1]) expect(fraction(angle(f))).toBeCloseTo(f, 9);
     expect([0, 1]).toContain(fraction(-Math.PI / 2 + 0.001));
   });
-  it('nunca junta más de diez años ni sale de la serie', () => {
+  it('nunca junta más años de los que se leen ni sale de la serie', () => {
     const t = decode(file(sample, '1958-01-01', '2023-12-31'));
-    expect(clampYears(t, 1990, 2010)).toEqual([2001, 2010]);
-    expect(clampYears(t, 1900, 1960)).toEqual([1958, 1960]);
+    expect(clampYears(t, 1990, 2010)).toEqual([2011 - MAX_YEARS, 2010]);
+    expect(clampYears(t, 1900, 1959)).toEqual([1958, 1959]);
     expect(clampYears(t, 2030, 2040)).toEqual([2023, 2023]);
+  });
+  it('al cambiar de fuente conserva cuántos años se ven', () => {
+    const t = decode(file(sample, '1993-01-01', '2026-05-15'));
+    expect(fitYears(t, 1961, 1963)).toEqual([1993, 1995]);
+    expect(fitYears(t, 2020, 2022)).toEqual([2020, 2022]);
+    expect(fitYears(t, 2030, 2030)).toEqual([2026, 2026]);
   });
   it('la dirección guarda y recupera lo que se ve', () => {
     Object.assign(state, { source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
@@ -196,5 +203,47 @@ describe('anillos y dirección', () => {
   });
   it('ignora direcciones rotas', () => {
     expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 70, route: 'all' } });
+  });
+});
+
+describe('anillos', () => {
+  const t = decode(file([...sample, { born: '2003-11-20', kind: 0, ...straight(30, -51, -40, 0) }]));
+  const s = { y0: 2000, y1: 2001, window: [0, 1] as [number, number] };
+  const outer = 370;
+  const inner = outer * (1 - band(2, false));
+  const g: Geometry = { cx: 500, cy: 400, outer, inner, lens: inner - 5, small: false };
+  it('da un arco a cada remolino, sin que dos del mismo tipo se pisen', () => {
+    const l = lanes(t, all, 2003, 2003, new Set([3]));
+    expect(l.arcs.map((a) => [a.i, a.lane, a.on])).toEqual([[3, 0, true], [4, 1, false]]);
+    expect(l.depth).toEqual([2, 0]);
+    // el que nació en diciembre sigue en el anillo siguiente, y el carril se reusa cuando queda libre
+    expect(lanes(t, all, 2001, 2001, new Set([2])).arcs).toEqual([{ i: 1, lane: 0, on: false }, { i: 2, lane: 0, on: true }]);
+  });
+  it('encuentra el remolino y el día bajo el cursor', () => {
+    const l = lanes(t, all, 2000, 2001, new Set([0, 1, 2]));
+    const r = rows(g, 2, l.depth);
+    const day = dayOf('2001-08-10');
+    const a = angle((day + 0.5 - yearStart(2001)) / 365);
+    const at = (q: number) => arcAt(g, t, l, s, g.cx + Math.cos(a) * q, g.cy + Math.sin(a) * q, 3);
+    expect(at(laneRadius(g, r, 1, 1, 0))).toEqual({ i: 2, day });
+    expect(at(laneRadius(g, r, 0, 1, 0))).toBeNull();
+    expect(at(g.outer + 20)).toBeNull();
+  });
+  it('los carriles entran en su anillo', () => {
+    for (const years of [1, 2, 3]) {
+      const q = { ...g, inner: outer * (1 - band(years, false)) };
+      const r = rows(q, years, [8, 7]);
+      expect(laneRadius(q, r, years - 1, 0, 7) + r.thick / 2).toBeLessThanOrEqual(q.outer);
+      expect(laneRadius(q, r, 0, 1, 6) - r.thick / 2).toBeGreaterThanOrEqual(q.inner);
+    }
+  });
+  it('cambia cuántos años se ven sin mover el último', () => {
+    const long = decode(file(sample, '1958-01-01', '2023-12-31'));
+    Object.assign(state, { y0: 2001, y1: 2003 });
+    setSpan(long, 1);
+    expect([state.y0, state.y1]).toEqual([2003, 2003]);
+    Object.assign(state, { y0: 1958, y1: 1958 });
+    setSpan(long, 3);
+    expect([state.y0, state.y1]).toEqual([1958, 1960]);
   });
 });

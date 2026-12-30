@@ -53,7 +53,7 @@ export class Years {
         if (e.pointerType !== 'mouse') return;
         const i = Math.max(0, Math.min(N - 1, Math.floor(q)));
         this.over = i;
-        const r = host.parentElement!.getBoundingClientRect();
+        const r = host.closest('main')!.getBoundingClientRect();
         this.onHover({ x: e.clientX - r.left, y: e.clientY - r.top, year: this.t.y0 + i });
         this.draw();
         return;
