@@ -1,14 +1,14 @@
-import { COLORS, type Kind, type SourceId, type Tracks } from '../contract';
+import { COLORS, type Kind, type Tracks } from '../contract';
 import { group, lastFull, type Group } from '../data/yearly';
 import { dict } from '../i18n';
 import { trend } from '../lib/stats';
 import { num } from '../lib/time';
+import { gapBetween, type Front } from '../data/front';
 import { set, setYears, state } from '../state';
 import { $, h, mount } from './dom';
 import { s } from './svg';
 
 /** Latitud media de la Confluencia en cada año, si el proceso la calculó. */
-export type Front = Partial<Record<SourceId, { y0: number; lat: (number | null)[] }>>;
 
 const [W, H, L, B] = [420, 170, 38, 18];
 
@@ -97,9 +97,10 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
   const by = group(t, f, state.window, (y) => (y <= end ? Math.floor(y / 10) * 10 : null));
   const span = (dec: number) => Math.min(end, dec + 9) - Math.max(t.y0, dec) + 1;
   const L_ = state.lang;
+  const bias = gapBetween(front);
   const n = (v: number | undefined, dig = 0) => (v === undefined || !Number.isFinite(v) ? '–' : num(v, L_, dig));
   return [
-    h('p', {}, d.lead(t.y0, end)),
+    h('p', {}, d.lead(t.y0, end) + (end < t.y1 ? d.open(end + 1, t.y1) : '')),
     h(
       'div',
       { class: 'charts' },
@@ -108,7 +109,7 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
       chart(d.far, x, lines('far'), 0, true, t),
       chart(d.life, x, lines('life'), 1, true, t),
       chart(d.lat, x, lines('lat'), 2, false, t),
-      fr ? chart(d.front, x, [{ color: '#fff', y: x.map((y) => fr.lat[y - fr.y0] ?? NaN) }], 2, false, t, d.frontNote) : null,
+      fr ? chart(d.front, x, [{ color: '#fff', y: x.map((y) => fr.lat[y - fr.y0] ?? NaN) }], 2, false, t, d.frontNote + (bias === null ? '' : d.frontBias(num(Math.abs(bias), L_, 1), bias < 0))) : null,
     ),
     h('p', { class: 'note' }, `${d.test} ${state.source === 'modelo' ? d.note : ''}`),
     h('h3', {}, d.table),

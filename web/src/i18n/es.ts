@@ -87,6 +87,8 @@ export const es = {
     lat: 'Latitud donde nacen (promedio)',
     front: 'Latitud de la Confluencia',
     frontNote: 'Donde la corriente de Brasil se separa del talud, sobre la isobata de 1000 m.',
+    frontBias: (deg: string, south: boolean) => ` En los años comunes, el modelo la ubica ${deg}° más al ${south ? 'sur' : 'norte'} que el satélite.`,
+    open: (from: number, to: number) => (from === to ? ` Falta ${from}` : ` Faltan ${from}–${to}`) + ': los nacidos al final no alcanzan a cumplir la vida mínima.',
     perDecade: 'por década',
     clear: 'tendencia clara',
     unclear: 'sin tendencia clara',

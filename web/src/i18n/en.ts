@@ -88,6 +88,8 @@ export const en: Dict = {
     lat: 'Latitude where they are born (mean)',
     front: 'Latitude of the Confluence',
     frontNote: 'Where the Brazil Current leaves the slope, along the 1000 m isobath.',
+    frontBias: (deg: string, south: boolean) => ` In the years they share, the model places it ${deg}° further ${south ? 'south' : 'north'} than the satellite.`,
+    open: (from: number, to: number) => (from === to ? ` ${from} is left out` : ` ${from}–${to} are left out`) + ': eddies born at the end do not have time to reach the minimum lifetime.',
     perDecade: 'per decade',
     clear: 'clear trend',
     unclear: 'no clear trend',

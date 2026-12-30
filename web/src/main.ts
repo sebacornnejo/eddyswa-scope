@@ -10,7 +10,8 @@ import { renderCard } from './ui/card';
 import { renderDock } from './ui/dock';
 import { $, h, mount } from './ui/dom';
 import { renderDate, renderPlayer } from './ui/player';
-import { renderSheet, type Front } from './ui/sheet';
+import type { Front } from './data/front';
+import { renderSheet } from './ui/sheet';
 import { Years } from './ui/years';
 
 const LANG = 'eddyswa.lang';

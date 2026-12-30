@@ -2,6 +2,7 @@ import { gzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { NEVER, type Filter } from '../src/contract';
 import { daily, decode, select, tally } from '../src/data/load';
+import { gapBetween } from '../src/data/front';
 import { group, lastFull } from '../src/data/yearly';
 import { bearing, distance, Projection, unit } from '../src/lib/geo';
 import { median, trend, twoSided } from '../src/lib/stats';
@@ -186,6 +187,12 @@ describe('anillos y dirección', () => {
   it('la dirección guarda y recupera lo que se ve', () => {
     Object.assign(state, { source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
     expect(fromHash(toHash())).toEqual({ source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
+  });
+  it('compara la Confluencia solo en los años comunes', () => {
+    const modelo = { y0: 1990, lat: [-30, -30, -30, -39, -39, null, -39, -39, -39] };
+    expect(gapBetween({ modelo, satelite: { y0: 1993, lat: [-37, -37, -37, -37, -37, -37] } })).toBeCloseTo(-2);
+    expect(gapBetween({ modelo, satelite: { y0: 1997, lat: [-37, -37] } })).toBeNull();
+    expect(gapBetween({ modelo })).toBeNull();
   });
   it('ignora direcciones rotas', () => {
     expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 70, route: 'all' } });
