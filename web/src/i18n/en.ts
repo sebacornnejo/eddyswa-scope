@@ -54,7 +54,7 @@ export const en: Dict = {
     keyFront: 'fronts, mean of the marked year',
     names: { bmc: 'Brazil-Malvinas Confluence', saf: 'Subantarctic Front', stf: 'Subtropical Front' },
     brief: { bmc: 'Confluence', saf: 'Subantarctic F.', stf: 'Subtropical F.' },
-    keyWidth: 'On the map, thicker means stronger. In the bars, the brighter part is what is exported offshore.',
+    keyWidth: 'On the map, thicker means stronger, and the circle is its real size on the day you point at. In the bars, the brighter part is what is exported offshore.',
   },
   card: {
     kinds: { 0: 'Anticyclone', 1: 'Cyclone' },

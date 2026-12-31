@@ -43,6 +43,8 @@ export class Stage {
   private load: { key: string; n: number } | null = null;
   /** remolino bajo el cursor: se resalta a la vez en el mapa y en su anillo */
   private hot = -1;
+  /** día de su vida que señala el cursor */
+  private hotDay = 0;
   private pointers = new Map<number, { x: number; y: number }>();
   private drag: null | { mode: 'pan' | 'time' | 'w0' | 'w1'; moved: boolean; x: number; y: number } = null;
   g: Geometry = { cx: 0, cy: 0, lens: 1, inner: 1, outer: 1, small: false };
@@ -241,21 +243,23 @@ export class Stage {
     this.live = [];
     if (!t) return;
     const pick = this.picked();
-    const alive = [...new Set(pick >= 0 ? [...this.list, pick] : this.list)].filter((i) => t.day0[i]! <= state.t && t.day0[i]! + t.n[i]! - 1 >= state.t);
+    // quieto, el mapa lleva solo trayectorias. Los círculos de todos salen mientras la fecha corre o se arrastra; si no, el del elegido y el que señala el cursor
+    const moving = state.playing || (this.drag?.mode === 'time' && this.drag.moved);
+    const alive = (pick >= 0 ? [pick] : moving ? this.list : []).filter((i) => t.day0[i]! <= state.t && t.day0[i]! + t.n[i]! - 1 >= state.t);
     if (state.playing) drawTracks(c, p, t, pick >= 0 ? [pick] : alive, { dim: 1, until: state.t, from: pick >= 0 ? undefined : state.t - TRAIL });
+    // la ruta y el círculo del que está bajo el cursor se resaltan juntos: así se ve cuál es de cuál
+    const hot = this.hot >= 0 && this.hot !== pick ? this.hot : -1;
+    if (hot >= 0 && !state.playing) drawTracks(c, p, t, [hot], { dim: 1, glow: true });
     c.save();
     clip(c, p);
-    for (const i of alive) {
-      c.save();
-      if (pick >= 0 && i !== pick) c.filter = 'opacity(0.3)';
-      const q = drawEddy(c, p, t, i, state.t, i === pick);
-      c.restore();
+    for (const i of alive.sort((a, b) => Number(a === hot) - Number(b === hot))) {
+      const q = drawEddy(c, p, t, i, state.t, { strong: i === pick, halo: i === hot, dim: hot < 0 || i === hot ? 1 : 0.3 });
       if (q) this.live.push({ i, ...q });
     }
+    if (hot >= 0 && !moving) drawEddy(c, p, t, hot, this.hotDay, { halo: true });
     if (pick >= 0) this.ends(c, p, t, pick);
     this.labels(c, p, t, pick);
     c.restore();
-    if (this.hot >= 0 && this.hot !== pick && !state.playing) drawTracks(c, p, t, [this.hot], { dim: 1, glow: true });
     for (const i of new Set([this.hot, pick])) if (i >= 0) drawPicked(c, this.g, t, this.lanes(t), this.ringState(), i);
     const y = yearOf(state.t);
     drawCursor(c, this.g, this.ringState(), y, (state.t - yearStart(y)) / yearDays(y));
@@ -418,6 +422,7 @@ export class Stage {
         const d = onIt ? null : this.dayAt(q.x, q.y, false);
         set({ playing: false, ...(d === null ? {} : { t: d }) });
       }
+      this.heat(-1);
       this.onHover(null);
     });
     el.addEventListener('pointermove', (e) => {
@@ -445,6 +450,7 @@ export class Stage {
       this.pointers.delete(e.pointerId);
       if (this.pointers.size) return;
       this.drag = null;
+      this.mark('live');
       if (e.type === 'pointerup' && d && !d.moved && d.mode === 'pan') {
         const f = this.find(q.x, q.y, e.pointerType === 'mouse' ? 9 : 22);
         this.choose(f);
@@ -504,16 +510,19 @@ export class Stage {
     return a ? { i: a.i, at: t.start[a.i]! + a.day - t.day0[a.i]! } : null;
   }
 
-  private heat(i: number): void {
-    if (this.hot === i) return;
+  private heat(i: number, day = 0): void {
+    if (this.hot === i && this.hotDay === day) return;
     this.hot = i;
+    this.hotDay = day;
     this.mark('live');
   }
 
   private hover(q: { x: number; y: number }): void {
     const grip = this.grip(q.x, q.y, false);
     const f = this.find(q.x, q.y, 9) ?? (grip ? null : this.arc(q.x, q.y, 5));
-    this.heat(f ? f.i : -1);
+    const t = this.tracks!;
+    if (f) this.heat(f.i, t.day0[f.i]! + f.at - t.start[f.i]!);
+    else this.heat(-1);
     const day = f || grip ? null : this.dayAt(q.x, q.y, false);
     this.el.live.style.cursor = f || grip || day !== null ? 'pointer' : Math.hypot(q.x - this.g.cx, q.y - this.g.cy) < this.g.lens ? 'grab' : 'default';
     this.onHover(f ? { ...q, eddy: f } : day !== null ? { ...q, day } : null);

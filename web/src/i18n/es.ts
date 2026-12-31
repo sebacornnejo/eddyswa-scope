@@ -53,7 +53,7 @@ export const es = {
     keyFront: 'frentes, promedio del año marcado',
     names: { bmc: 'Confluencia Brasil-Malvinas', saf: 'Frente Subantártico', stf: 'Frente Subtropical' },
     brief: { bmc: 'Confluencia', saf: 'F. Subantártico', stf: 'F. Subtropical' },
-    keyWidth: 'En el mapa, más grueso es más intenso. En las barras, lo más claro es lo que sale mar afuera.',
+    keyWidth: 'En el mapa, más grueso es más intenso, y el círculo es su tamaño real el día que señalas. En las barras, lo más claro es lo que sale mar afuera.',
   },
   card: {
     kinds: { 0: 'Anticiclónico', 1: 'Ciclónico' },

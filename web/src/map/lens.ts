@@ -217,8 +217,8 @@ export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Trac
   return d;
 }
 
-/** Dibuja un remolino como un círculo de su tamaño real, con la flecha del giro: en el sur, el anticiclón va contra reloj. */
-export function drawEddy(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, i: number, when: number, strong: boolean): { x: number; y: number; r: number } | null {
+/** Dibuja un remolino como un círculo de su tamaño real, con la flecha del giro: en el sur, el anticiclón va contra reloj. halo: borde blanco, el mismo que lleva la ruta resaltada. */
+export function drawEddy(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, i: number, when: number, o: { strong?: boolean; halo?: boolean; dim?: number }): { x: number; y: number; r: number } | null {
   const j = when - t.day0[i]!;
   if (j < 0 || j > t.n[i]! - 1) return null;
   const s = t.start[i]! + Math.floor(j);
@@ -240,12 +240,19 @@ export function drawEddy(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks
   const k = t.kind[i] as Kind;
   ctx.fillStyle = COLORS[k];
   ctx.strokeStyle = COLORS[k];
-  ctx.globalAlpha = 0.12 + 0.4 * Math.min(1, amp / 40);
+  const dim = o.dim ?? 1;
+  ctx.globalAlpha = dim * (0.12 + 0.4 * Math.min(1, amp / 40));
   ctx.beginPath();
   ctx.arc(x, y, r, 0, 2 * Math.PI);
   ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = strong ? 3 : 1.5;
+  ctx.globalAlpha = dim;
+  if (o.halo) {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = COLORS[k];
+  }
+  ctx.lineWidth = o.strong || o.halo ? 3 : 1.5;
   ctx.stroke();
   if (r > 7) {
     const way = k === 0 ? -1 : 1;
@@ -256,5 +263,6 @@ export function drawEddy(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks
     ctx.lineWidth = 2;
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
   return { x, y, r };
 }

@@ -104,6 +104,30 @@ async def navegacion(p):
     b, q = await abrir(p, 1440, 900, hash_='#'+u.split('#')[1]); ver(await nacidos(q) == m, 'y al abrirlo se ve lo mismo', (await nacidos(q), m))
     await q.evaluate("location.hash = '#y=2005-2007&s=satelite'"); await q.wait_for_timeout(1500); t1 = await q.inner_text('#credit'); await q.evaluate("location.hash = '#y=1970-1972'"); await q.wait_for_timeout(1500); ver('DUACS' in t1 and 'ACCESS' in await q.inner_text('#credit') and '1970–1972' in await q.inner_text('#reads small >> nth=0'), 'un enlace del modelo vuelve al modelo'); ver(not q.err, 'navegación sin errores', q.err[:3]); await b.close()
 
+async def circulo(p):
+    """Quieto, el mapa no lleva círculos. Al señalar o elegir un remolino aparece el suyo, donde estaba y del tamaño que tenía ese día."""
+    b, q = await abrir(p, 1440, 900, hash_='#y=2021-2025&s=satelite&d=2025-05-20'); g = await geo(q); await q.mouse.move(30, 450); await q.wait_for_timeout(200); rad = math.radians
+    async def color():  # píxeles de color en el lienzo de lo que se mueve, dentro del mapa
+        return await q.evaluate("""([cx, cy, r]) => { const c = document.querySelector('#stage canvas:last-child'), e = c.getBoundingClientRect(), d = c.getContext('2d').getImageData(cx-e.left-r, cy-e.top-r, 2*r, 2*r).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i+3] > 30 && Math.abs(d[i]-d[i+2]) > 60) n++; return n }""", [g['x'], g['y'], g['l']*.98])
+    async def donde():  # lo que dice la etiqueta, llevado a la pantalla
+        n, _, m, s = [r.strip() for r in (await q.inner_text('#tip')).split('\n') if r.strip()]; la, lo = [-rad(float(v.replace(',', '.'))) for v in re.findall(r'[\d,]+', s)]; a0, o0 = rad(-42), rad(-50); k = 6371*g['l']/860*math.sqrt(2/(1+math.sin(a0)*math.sin(la)+math.cos(a0)*math.cos(la)*math.cos(lo-o0)))
+        return n, g['x']+k*math.cos(la)*math.sin(lo-o0), g['y']-k*(math.cos(a0)*math.sin(la)-math.sin(a0)*math.cos(la)*math.cos(lo-o0)), num(m.split('·')[1])*g['l']/860
+    async def borde(cx, cy, r, blanco):  # parte del contorno esperado que está dibujada
+        return await q.evaluate("""([cx, cy, r, w]) => { const c = document.querySelector('#stage canvas:last-child'), e = c.getBoundingClientRect(), x = c.getContext('2d'); let n = 0; for (let i = 0; i < 72; i++) { const a = i*Math.PI/36; for (let d = r-6; d <= r+6; d++) { const p = x.getImageData(cx-e.left+Math.cos(a)*d, cy-e.top+Math.sin(a)*d, 1, 1).data; if (p[3] > 200 && (w ? Math.min(p[0], p[1], p[2]) > 225 : Math.abs(p[0]-p[2]) > 100)) { n++; break } } } return n/72 }""", [cx, cy, r, blanco])
+    n0 = await color(); ver(n0 == 0, 'quieto, el mapa no lleva círculos', n0); x, y = await lleno(q); await q.wait_for_timeout(200); n, *c = await donde(); v = await borde(*c, True); ver(v > .85, f'pasar por el aro muestra el círculo de ese día ({n})', v); await foto(q, 'circulo-desde-el-aro')
+    vistos = set()
+    for k in range(400):  # y sobre las trayectorias, en dos lugares de la misma: el círculo acompaña al cursor
+        an, rr = k*2.4, 10+k*g['l']*.8/400; await q.mouse.move(g['x']+math.cos(an)*rr, g['y']+math.sin(an)*rr)
+        if not await q.locator('#tip').is_hidden():
+            await q.wait_for_timeout(40); m, *c = await donde()
+            if math.hypot(c[0]-g['x'], c[1]-g['y'])+c[2] < g['l']-8: w = await borde(*c, True); vistos.add((m, round(c[0]), w > .85))
+        if len(vistos) > 5: break
+    ver(len(vistos) > 3 and all(o[2] for o in vistos), 'pasar por una trayectoria muestra su círculo en ese punto', vistos); await foto(q, 'circulo'); await q.mouse.move(30, 450); await q.wait_for_timeout(200); ver(await color() == 0, 'y al irse desaparece', await color())
+    await q.mouse.move(x, y); await q.wait_for_timeout(200); n, *c = await donde(); await q.mouse.click(x, y); await q.wait_for_timeout(300); g2 = await geo(q); g.update(g2); await q.mouse.move(30, 450); await q.wait_for_timeout(200); ver((await q.inner_text('#card h2')).strip().startswith(n) and await color() > 100, 'elegirlo en el aro deja su círculo', await color()); await foto(q, 'circulo-elegido')
+    await q.keyboard.press('Escape'); await q.wait_for_timeout(250); ver(await color() == 0, 'soltarlo lo quita', await color()); await q.click('#player button.go'); m = 0
+    for _ in range(12): await q.wait_for_timeout(250); m = max(m, await color())
+    ver(m > 200, 'mientras corre la fecha sí se mueven todos', m); await q.click('#player button.go'); await q.wait_for_timeout(200); ver(await color() == 0, 'y en pausa vuelve a quedar limpio', await color()); ver(not q.err, 'círculos sin errores', q.err[:3]); await b.close()
+
 async def dedo(p):
     b, q = await abrir(p, 390, 844, True); k = await q.inner_text('#short'); ver(all(s in k for s in ('CBM', 'FSA', 'FST', 'Subantártico')) and await q.locator('#short').is_visible(), 'teléfono: siglas aclaradas a la vista', k); s = await q.context.new_cdp_session(q); N = q.locator('#reads small >> nth=0'); bx = await q.locator('#years canvas').bounding_box(); a = await N.inner_text(); x, y = bx['x']+bx['width']-26, bx['y']+40
     async def toca(t, x, y): await s.send('Input.dispatchTouchEvent', dict(type=t, touchPoints=[dict(x=x, y=y)] if t != 'touchEnd' else []))
@@ -126,7 +150,7 @@ async def tamano(p, w, h, movil):
 
 async def main():
     async with async_playwright() as p:
-        r = await asyncio.gather(computadora(p), navegacion(p), dedo(p), fuentes(p), tamano(p, 1366, 768, False), tamano(p, 1024, 600, False), tamano(p, 390, 844, True), tamano(p, 360, 640, True), return_exceptions=True)
+        r = await asyncio.gather(computadora(p), navegacion(p), circulo(p), dedo(p), fuentes(p), tamano(p, 1366, 768, False), tamano(p, 1024, 600, False), tamano(p, 390, 844, True), tamano(p, 360, 640, True), return_exceptions=True)
         for x in r:
             if isinstance(x, Exception): print('  MAL   se cortó:', repr(x)[:400]); fallas.append('cortado')
     print('\nTODO BIEN' if not fallas else f'\n{len(fallas)} FALLAS: {fallas}'); sys.exit(bool(fallas))
