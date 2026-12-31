@@ -7,7 +7,7 @@ export GIT_DIR="$RAIZ/.git-publicacion" GIT_WORK_TREE="$APP" TMPDIR="$RAIZ/traba
 export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/eddyswa_scope -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=30 -o UserKnownHostsFile=$AQUI/github_host -o StrictHostKeyChecking=yes -o CheckHostIP=no"
 export GIT_AUTHOR_NAME="sebacornnejo" GIT_AUTHOR_EMAIL="121766445+sebacornnejo@users.noreply.github.com"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-for f in index.html data/modelo.bin data/satelite.bin data/confluencia.json geo/mapa.json; do [[ -s "$APP/$f" ]] || { echo "Falta app/$f" >&2; exit 1; }; done
+for f in index.html data/modelo.bin data/satelite.bin data/confluencia.json data/frentes.json img/portada.webp geo/mapa.json; do [[ -s "$APP/$f" ]] || { echo "Falta app/$f" >&2; exit 1; }; done
 mkdir -p "$TMPDIR"; touch "$APP/.nojekyll"; rm -rf "$RAIZ/.git-publicacion"; git init -q; git add -A
 COMMIT="$(git commit-tree "$(git write-tree)" -m "Publicación")"; git push -q -f "$REPO" "$COMMIT:refs/heads/gh-pages"
 echo "subido: $(du -sh "$APP" | cut -f1)"

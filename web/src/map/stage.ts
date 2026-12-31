@@ -2,15 +2,16 @@
  * El escenario: cuatro lienzos superpuestos (mapa, trayectorias, anillos, movimiento) y los gestos sobre ellos.
  * Cada lienzo se redibuja solo cuando cambia algo que le toca.
  */
-import type { Kind, Tracks } from '../contract';
-import { daily, passes, type Daily } from '../data/load';
+import { MAX_YEARS, type Kind, type Tracks } from '../contract';
+import { curves, type Fronts } from '../data/front';
+import { daily, type Daily } from '../data/load';
 import { Projection } from '../lib/geo';
 import { months, yearDays, yearOf, yearStart } from '../lib/time';
 import { busy, lanes, type Lanes } from '../rings/lanes';
 import { angle, arcAt, band, drawCursor, drawPicked, drawRings, fraction, handle, readable, spacing, type Geometry, type State0 } from '../rings/rings';
 import { set, state } from '../state';
 import type { Basemap } from './basemap';
-import { clip, drawBase, drawEddy, drawTracks, type Drawn, type Place } from './lens';
+import { clip, drawBase, drawEddy, drawTracks, type Drawn, type Place, type Rect } from './lens';
 
 const LAYERS = ['base', 'tracks', 'rings', 'live'] as const;
 type LayerName = (typeof LAYERS)[number];
@@ -45,13 +46,18 @@ export class Stage {
   private drag: null | { mode: 'pan' | 'time' | 'w0' | 'w1'; moved: boolean; x: number; y: number } = null;
   g: Geometry = { cx: 0, cy: 0, lens: 1, inner: 1, outer: 1, small: false };
   map: Basemap | null = null;
+  fronts: Fronts = {};
+  /** lo que ocupan los nombres del fondo: los de los remolinos los esquivan */
+  private names: Rect[] = [];
+  /** año de los frentes que están dibujados */
+  private year = 0;
   tracks: Tracks | null = null;
   list: number[] = [];
   onHover: (h: Hover | null) => void = () => {};
 
   constructor(
     private host: HTMLElement,
-    private words: () => { west: string; places: Place[]; zone: string },
+    private words: () => { west: string; places: Place[]; title: string; frontNames: [string, string] },
     /** lo que tapan los paneles a cada lado */
     private taken: () => { left: number; right: number },
     private resized: () => void,
@@ -95,7 +101,7 @@ export class Stage {
   /** Cuántos años juntos se leen con estos filtros en esta pantalla. */
   most(): number {
     const [t, f] = [this.tracks, state.filter];
-    if (!t) return 3;
+    if (!t) return MAX_YEARS;
     const key = [t.head.id, f.kind, f.life, f.route].join();
     if (this.load?.key !== key) this.load = { key, n: busy(t, f) };
     return readable(this.g.outer, this.g.small, window.devicePixelRatio || 1, this.load.n);
@@ -111,6 +117,8 @@ export class Stage {
     const inner = outer * (1 - band(state.y1 - state.y0 + 1, small));
     const cx = Math.min(Math.max(w / 2, left + outer + edge), w - right - outer - edge);
     const g: Geometry = { cx, cy: h / 2, outer, inner, lens: inner - (small ? 3 : 5), small };
+    // la leyenda va al costado: si los anillos llegan hasta ahí, queda solo en el menú
+    document.body.classList.toggle('tight', cx - outer - edge < 250);
     if (JSON.stringify(g) === JSON.stringify(this.g)) return;
     this.g = g;
     this.host.dataset.g = [g.cx, g.cy, g.lens, g.inner, g.outer].map((v) => v.toFixed(1)).join();
@@ -124,18 +132,18 @@ export class Stage {
   private lanes(t: Tracks): Lanes {
     const f = state.filter;
     const key = [t.head.id, state.y0, state.y1, f.kind, f.life, f.route, state.window].join();
-    if (this.rows?.key !== key) this.rows = { key, l: lanes(t, f, state.y0, state.y1, new Set(this.list)) };
+    if (this.rows?.key !== key) this.rows = { key, l: lanes(t, this.list, state.y0, state.y1) };
     return this.rows.l;
   }
 
   private daily(t: Tracks): Daily {
     const f = state.filter;
-    const key = [t.head.id, state.y0, state.y1, f.kind, f.life, f.route].join();
-    if (this.days?.key !== key) this.days = { key, d: daily(t, f, state.y0, state.y1) };
+    const key = [t.head.id, state.y0, state.y1, f.kind, f.life, f.route, state.window].join();
+    if (this.days?.key !== key) this.days = { key, d: daily(t, this.list, state.y0, state.y1) };
     return this.days.d;
   }
 
-  /** Vivos en una fecha: total, y cuántos ya salieron de la zona. */
+  /** Activos en una fecha: dentro de la zona y ya mar afuera. */
   count(day: number): { kind: Kind; inside: number; outside: number }[] {
     if (!this.tracks) return [];
     const d = this.daily(this.tracks);
@@ -161,10 +169,13 @@ export class Stage {
       c.clearRect(0, 0, this.host.clientWidth, this.host.clientHeight);
       return c;
     };
+    if (yearOf(state.t) !== this.year) {
+      this.year = yearOf(state.t);
+      this.dirty.add('base');
+    }
     if (this.dirty.has('base')) {
       const c = wipe('base');
-      const { west, places, zone } = this.words();
-      drawBase(c, p, this.map, t?.head.zona ?? [], west, places, zone, !!this.quick);
+      this.names = drawBase(c, p, this.map, { ...this.words(), zone: t?.head.zona ?? [], fronts: t && curves(this.fronts, t.head.id, this.year) }, !!this.quick);
       c.strokeStyle = '#5700ff';
       c.lineWidth = 2;
       c.beginPath();
@@ -203,11 +214,7 @@ export class Stage {
     this.live = [];
     if (!t) return;
     const pick = this.picked();
-    const alive: number[] = [];
-    for (let i = 0; i < t.count; i++) {
-      if (t.day0[i]! > state.t) break;
-      if (t.day0[i]! + t.n[i]! - 1 >= state.t && (i === pick || passes(t, i, state.filter))) alive.push(i);
-    }
+    const alive = [...new Set(pick >= 0 ? [...this.list, pick] : this.list)].filter((i) => t.day0[i]! <= state.t && t.day0[i]! + t.n[i]! - 1 >= state.t);
     if (state.playing) drawTracks(c, p, t, pick >= 0 ? [pick] : alive, { dim: 1, until: state.t, from: pick >= 0 ? undefined : state.t - TRAIL });
     c.save();
     clip(c, p);
@@ -227,7 +234,7 @@ export class Stage {
     drawCursor(c, this.g, this.ringState(), y, (state.t - yearStart(y)) / yearDays(y));
   }
 
-  /** Nacimiento (cuadrado vacío) y final (cruz) del elegido. */
+  /** Dónde se formó (cuadrado vacío) y dónde terminó (cruz) el elegido. */
   private ends(c: CanvasRenderingContext2D, p: Projection, t: Tracks, i: number): void {
     const a = { x: 0, y: 0 };
     const s = t.start[i]!;
@@ -248,19 +255,21 @@ export class Stage {
     c.font = "700 11px 'Fira Code', monospace";
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    const used: [number, number, number, number][] = [];
+    const used: Rect[] = [...this.names];
     const a = { x: 0, y: 0 };
-    const put = (i: number, x: number, y: number) => {
+    const put = (i: number, x: number, y: number): boolean => {
       const s = t.id[i]!;
       const w = c.measureText(s).width + 8;
-      const b: [number, number, number, number] = [x + 6, y - 8, x + 6 + w, y + 8];
-      if (Math.hypot(b[2] - p.cx, y - p.cy) > p.r || used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return;
+      const b: Rect = [x + 6, y - 8, x + 6 + w, y + 8];
+      if (Math.hypot(b[2] - p.cx, y - p.cy) > p.r || used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false;
       used.push(b);
       c.fillStyle = 'rgba(0,0,0,0.78)';
       c.fillRect(b[0], b[1], w, 16);
       c.fillStyle = '#fff';
       c.fillText(s, b[0] + 4, y + 0.5);
+      return true;
     };
+    const byReach = () => [...this.list].sort((x, y) => t.far[y]! - t.far[x]!);
     if (pick >= 0) {
       const q = this.live.find((l) => l.i === pick);
       if (q) put(pick, q.x + q.r, q.y);
@@ -268,16 +277,15 @@ export class Stage {
     if (!state.labels) {
       // sin nombres pedidos, uno solo: el que más lejos llegó, como punto de partida para el ojo
       if (pick >= 0 || state.playing) return;
-      const i = this.list.reduce((a, b) => (a < 0 || t.far[b]! > t.far[a]! ? b : a), -1);
-      if (i >= 0) {
+      for (const i of byReach()) {
         p.put(t.xyz, 3 * (t.start[i]! + t.n[i]! - 1), a);
-        put(i, a.x, a.y);
+        if (put(i, a.x, a.y)) return;
       }
       return;
     }
     if (state.playing) for (const q of this.live) put(q.i, q.x + q.r, q.y);
     else
-      for (const i of [...this.list].sort((x, y) => t.far[y]! - t.far[x]!)) {
+      for (const i of byReach()) {
         p.put(t.xyz, 3 * (t.start[i]! + t.n[i]! - 1), a);
         put(i, a.x, a.y);
       }

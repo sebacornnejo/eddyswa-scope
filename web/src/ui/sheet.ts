@@ -4,11 +4,9 @@ import { dict } from '../i18n';
 import { trend } from '../lib/stats';
 import { num } from '../lib/time';
 import { gapBetween, type Front } from '../data/front';
-import { set, setYears, state } from '../state';
+import { fitYears, set, setYears, state } from '../state';
 import { $, h, mount } from './dom';
 import { s } from './svg';
-
-/** Latitud media de la Confluencia en cada año, si el proceso la calculó. */
 
 const [W, H, L, B] = [420, 170, 38, 18];
 
@@ -75,7 +73,9 @@ function chart(title: string, x: number[], lines: Line[], digits: number, zero: 
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           const q = ((e.clientX - r.left) / r.width) * W;
           const y = Math.max(x0, Math.min(x1, Math.floor(x0 + (q - L) / unitw)));
-          setYears(t, y - 2, y + 2);
+          // el año tocado, en el medio de un período del mismo largo
+          const len = state.y1 - state.y0;
+          setYears(t, ...fitYears(t, y - Math.floor(len / 2), y - Math.floor(len / 2) + len));
           set({ panel: 'none' });
         },
       },
@@ -92,7 +92,7 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
   const x = Array.from({ length: end - t.y0 + 1 }, (_, i) => t.y0 + i);
   const g = group(t, f, state.window, (y) => (y <= end ? y : null));
   const kinds = ([0, 1] as Kind[]).filter((k) => f.kind === 'all' || f.kind === k);
-  const lines = (key: keyof Group): Line[] => kinds.map((k) => ({ color: COLORS[k], y: x.map((y) => g.get(y)?.[k][key] ?? (key === 'born' ? 0 : NaN)) }));
+  const lines = (key: keyof Group): Line[] => kinds.map((k) => ({ color: COLORS[k], y: x.map((y) => g.get(y)?.[k][key] ?? (key === 'born' || key === 'left' ? 0 : NaN)) }));
   const fr = front[state.source];
   const by = group(t, f, state.window, (y) => (y <= end ? Math.floor(y / 10) * 10 : null));
   const span = (dec: number) => Math.min(end, dec + 9) - Math.max(t.y0, dec) + 1;
@@ -105,7 +105,8 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
       'div',
       { class: 'charts' },
       chart(d.births, x, lines('born'), 2, true, t),
-      f.route === 'all' ? chart(d.left, x, lines('left'), 1, true, t) : null,
+      chart(d.left, x, lines('left'), 2, true, t),
+      chart(d.share, x, lines('share'), 1, true, t),
       chart(d.far, x, lines('far'), 0, true, t),
       chart(d.life, x, lines('life'), 1, true, t),
       chart(d.lat, x, lines('lat'), 2, false, t),
@@ -119,7 +120,7 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, h('th', {}, d.decade), h('th', {}, d.births), h('th', {}, d.left), h('th', {}, d.life), h('th', {}, d.far))),
+        h('thead', {}, h('tr', {}, h('th', {}, d.decade), h('th', {}, d.births), h('th', {}, d.left), h('th', {}, d.share), h('th', {}, d.life), h('th', {}, d.far))),
         h(
           'tbody',
           {},
@@ -127,7 +128,7 @@ export function renderHistory(t: Tracks, front: Front): (Node | null)[] {
             kinds.map((k, i) => {
               const q = by.get(dec)![k];
               const label = span(dec) === 10 ? `${dec}–${dec + 9}` : `${Math.max(t.y0, dec)}–${Math.min(end, dec + 9)}`;
-              return h('tr', {}, h('th', {}, i ? '' : label), h('td', {}, h('i', { style: `background:${COLORS[k]}` }), n(q.born / span(dec), 1)), h('td', {}, n(q.left)), h('td', {}, n(q.life)), h('td', {}, n(q.far)));
+              return h('tr', {}, h('th', {}, i ? '' : label), h('td', {}, h('i', { style: `background:${COLORS[k]}` }), n(q.born / span(dec), 1)), h('td', {}, n(q.left / span(dec), 1)), h('td', {}, n(q.share)), h('td', {}, n(q.life)), h('td', {}, n(q.far)));
             }),
           ),
         ),
@@ -159,6 +160,8 @@ export function renderAbout(): Node[] {
     list([
       link('https://github.com/AntSimi/py-eddy-tracker', 'py-eddy-tracker (Mason et al. 2014)'),
       link('https://doi.org/10.5194/essd-14-1087-2022', 'META3.x (Pegliasco et al. 2022)'),
+      link('https://doi.org/10.1002/2017JC013600', 'Artana et al. 2018'),
+      link('https://doi.org/10.1029/2003JC002127', 'Saraceno et al. 2004'),
       link('https://doi.org/10.5194/os-11-629-2015', 'Pilo et al. 2015'),
       link('https://doi.org/10.1029/2005JC002988', 'Lentini et al. 2006'),
       link('https://doi.org/10.1002/2016JC012611', 'Mason et al. 2017'),

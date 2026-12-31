@@ -1,10 +1,11 @@
-import { COLORS, NEVER, type Kind, type KindFilter, type Tracks } from '../contract';
+import { COLORS, type Kind, type KindFilter, type Tracks } from '../contract';
+import { passes } from '../data/load';
 import { dict } from '../i18n';
 import { num } from '../lib/time';
 import { set, state } from '../state';
 import { $, h, mount } from './dom';
 
-/** list: todos los tipos, con los demás filtros. Los tres números son también los botones que eligen el tipo. */
+/** list: todos los formados, de los dos tipos, con los demás filtros. Los tres números son también los botones que eligen el tipo. */
 export function renderBridge(t: Tracks | null, list: number[]): void {
   const d = dict(state.lang);
   const L = state.lang;
@@ -17,7 +18,7 @@ export function renderBridge(t: Tracks | null, list: number[]): void {
       by[k]!++;
       if (kind !== 'all' && k !== kind) continue;
       of++;
-      if (t.out[i] !== NEVER) left++;
+      if (passes(t, i, state.filter)) left++;
     }
   const years = state.y0 === state.y1 ? `${state.y0}` : `${state.y0}–${state.y1}`;
   const pick = (k: KindFilter, ...inside: (Node | string)[]) =>
@@ -27,7 +28,7 @@ export function renderBridge(t: Tracks | null, list: number[]): void {
     t && [
       pick('all', h('small', {}, h('span', { class: 'long' }, `${d.read.period} `), years), h('b', {}, num(list.length, L), h('small', {}, ` ${d.read.eddies(list.length)}`))),
       ...([0, 1] as Kind[]).map((k) => pick(k, h('small', {}, h('i', { style: `background:${COLORS[k]}` }), k === 0 ? d.read.anti : d.read.cyc), h('b', {}, num(by[k]!, L)))),
-      h('div', { class: 'opt' }, h('small', {}, d.read.left, h('span', { class: 'long' }, d.read.leftOf)), h('b', {}, of ? `${num((100 * left) / of, L)} %` : '–')),
+      h('div', { class: 'opt' }, h('small', {}, d.read.left, h('span', { class: 'long' }, d.read.leftOf)), h('b', {}, of ? [`${num((100 * left) / of, L)} %`, h('small', {}, ` ${num(left, L)} ${d.read.eddies(left)}`)] : '–')),
     ],
   );
   const tab = (panel: 'history' | 'about' | 'filters', text: string, cls = '') =>

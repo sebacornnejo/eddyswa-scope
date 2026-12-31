@@ -1,8 +1,8 @@
 import { gzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { MAX_YEARS, NEVER, type Filter } from '../src/contract';
-import { daily, decode, select, tally } from '../src/data/load';
-import { gapBetween } from '../src/data/front';
+import { daily, decode, formed, select, tally } from '../src/data/load';
+import { curves, gapBetween } from '../src/data/front';
 import { group, lastFull } from '../src/data/yearly';
 import { bearing, distance, Projection, unit } from '../src/lib/geo';
 import { median, trend, twoSided } from '../src/lib/stats';
@@ -54,7 +54,7 @@ const sample: Fake[] = [
   { born: '2001-06-01', kind: 1, ...straight(200, -50, -42, 0, -0.01), marks: 1 },
   { born: '2003-11-15', kind: 0, ...straight(47, -51, -38, 0.02), marks: 2 },
 ];
-const all: Filter = { kind: 'all', life: 28, route: 'all' };
+const all: Filter = { kind: 'all', life: 28, route: 'out' };
 
 describe('fechas', () => {
   it('va y vuelve entre fecha y día', () => {
@@ -120,16 +120,19 @@ describe('datos', () => {
 
   const t = decode(file(sample));
   it('filtra por tipo, vida, recorrido, años y ventana', () => {
-    expect(select(t, all, 2000, 2003, [0, 1])).toEqual([0, 1, 2, 3]);
-    expect(select(t, { ...all, kind: 1 }, 2000, 2003, [0, 1])).toEqual([1, 2]);
-    expect(select(t, { ...all, life: 70 }, 2000, 2003, [0, 1])).toEqual([0, 2]);
-    expect(select(t, { ...all, route: 'out' }, 2000, 2003, [0, 1])).toEqual([0]);
+    expect(select(t, all, 2000, 2003, [0, 1], formed)).toEqual([0, 1, 2, 3]);
+    expect(select(t, { ...all, kind: 1 }, 2000, 2003, [0, 1], formed)).toEqual([1, 2]);
+    expect(select(t, { ...all, life: 70 }, 2000, 2003, [0, 1], formed)).toEqual([0, 2]);
+    expect(select(t, all, 2001, 2003, [0, 1], formed)).toEqual([2, 3]);
+    expect(select(t, all, 2000, 2003, [0.1, 0.5], formed)).toEqual([0, 2]);
+  });
+  it('dibuja solo los que salen mar afuera', () => {
+    expect(select(t, all, 2000, 2003, [0, 1])).toEqual([0]);
+    expect(select(t, { ...all, kind: 1 }, 2000, 2003, [0, 1])).toEqual([]);
     expect(select(t, { ...all, route: 'far' }, 2000, 2003, [0, 1])).toEqual([0]);
-    expect(select(t, all, 2001, 2003, [0, 1])).toEqual([2, 3]);
-    expect(select(t, all, 2000, 2003, [0.1, 0.5])).toEqual([0, 2]);
   });
   it('cuenta los vivos de cada día, también de un año al otro', () => {
-    const d = daily(t, all, 2000, 2001);
+    const d = daily(t, [0, 1, 2, 3], 2000, 2001);
     const at = (s: string) => dayOf(s) - d.from;
     expect(d.inside[0][at('2000-02-29')]).toBe(0);
     expect(d.inside[0][at('2000-03-01')]).toBe(1);
@@ -138,7 +141,7 @@ describe('datos', () => {
     expect(d.outside[0][at('2000-03-01') + 80]).toBe(0);
     expect(d.inside[1][at('2001-01-18')]).toBe(1);
     expect(d.inside[1][at('2001-01-19')]).toBe(0);
-    const only = daily(t, all, 2001, 2001);
+    const only = daily(t, [1, 2], 2001, 2001);
     expect(only.inside[1][0]).toBe(1);
   });
   it('resume por año', () => {
@@ -148,8 +151,8 @@ describe('datos', () => {
     expect([...r.left[0]]).toEqual([1, 0, 0, 0]);
     expect(lastFull(t, all)).toBe(2002);
     const g = group(t, all, [0, 1], (y) => y);
-    expect(g.get(2001)![1]).toMatchObject({ born: 1, life: 200, left: 0 });
-    expect(g.get(2000)![0].left).toBe(100);
+    expect(g.get(2001)![1]).toMatchObject({ born: 1, left: 0, share: 0 });
+    expect(g.get(2000)![0]).toMatchObject({ born: 1, left: 1, share: 100, life: 80 });
   });
 });
 
@@ -201,8 +204,15 @@ describe('anillos y dirección', () => {
     expect(gapBetween({ modelo, satelite: { y0: 1997, lat: [-37, -37] } })).toBeNull();
     expect(gapBetween({ modelo })).toBeNull();
   });
+  it('arma los frentes del año desde las diferencias', () => {
+    const f = { modelo: { y0: 1990, anual: [[[-5500, -4000, 10, 5], [-5000, -3800, -20, 0]], [null, null]] as [number[] | null, number[] | null][] } };
+    expect(curves(f, 'modelo', 1990)).toEqual([[[-55, -40], [-54.9, -39.95]], [[-50, -38], [-50.2, -38]]]);
+    expect(curves(f, 'modelo', 1991)).toBeNull();
+    expect(curves(f, 'modelo', 2005)).toBeNull();
+    expect(curves(f, 'satelite', 1990)).toBeNull();
+  });
   it('ignora direcciones rotas', () => {
-    expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 70, route: 'all' } });
+    expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 28, route: 'out' } });
   });
 });
 
@@ -213,17 +223,19 @@ describe('anillos', () => {
   const inner = outer * (1 - band(2, false));
   const g: Geometry = { cx: 500, cy: 400, outer, inner, lens: inner - 5, small: false };
   it('da un arco a cada remolino, sin que dos del mismo tipo se pisen', () => {
-    const l = lanes(t, all, 2003, 2003, new Set([3]));
-    expect(l.arcs.map((a) => [a.i, a.lane, a.on])).toEqual([[3, 0, true], [4, 1, false]]);
+    const l = lanes(t, [3, 4], 2003, 2003);
+    expect(l.arcs.map((a) => [a.i, a.lane])).toEqual([[3, 0], [4, 1]]);
     expect(l.depth).toEqual([[2, 0]]);
-    // el que nació en diciembre sigue en el anillo siguiente, y el carril se reusa cuando queda libre
-    expect(lanes(t, all, 2001, 2001, new Set([2])).arcs).toEqual([{ i: 1, ring: 0, lane: 0, on: false }, { i: 2, ring: 0, lane: 0, on: true }]);
-    const two = lanes(t, all, 2000, 2001, new Set([1]));
+    // el que se formó en diciembre sigue en el anillo siguiente, y el carril se reusa cuando queda libre
+    expect(lanes(t, [1, 2], 2001, 2001).arcs).toEqual([{ i: 1, ring: 0, lane: 0 }, { i: 2, ring: 0, lane: 0 }]);
+    const two = lanes(t, [0, 1, 2], 2000, 2001);
     expect(two.arcs.filter((a) => a.i === 1).map((a) => a.ring)).toEqual([0, 1]);
-    expect(busy(t, all)).toBe(2);
+    // lo que no se eligió no aparece, aunque estuviera activo
+    expect(lanes(t, [2], 2001, 2001).arcs.map((a) => a.i)).toEqual([2]);
+    expect(busy(t, all)).toBe(1);
   });
   it('encuentra el remolino y el día bajo el cursor', () => {
-    const l = lanes(t, all, 2000, 2001, new Set([0, 1, 2]));
+    const l = lanes(t, [0, 1, 2], 2000, 2001);
     const r = rows(g, 2, l.depth);
     const day = dayOf('2001-08-10');
     const a = angle((day + 0.5 - yearStart(2001)) / 365);
@@ -233,7 +245,7 @@ describe('anillos', () => {
     expect(at(g.outer + 20)).toBeNull();
   });
   it('los carriles entran en su anillo', () => {
-    for (const years of [1, 2, 3]) {
+    for (const years of [1, 2, 3, 4, 5]) {
       const q = { ...g, inner: outer * (1 - band(years, false)) };
       const r = rows(q, years, Array.from({ length: years }, () => [8, 7]));
       expect(laneRadius(q, r, years - 1, 0, 7) + r.thick / 2).toBeLessThanOrEqual(q.outer);
@@ -241,9 +253,10 @@ describe('anillos', () => {
     }
   });
   it('muestra solo los años que se leen en cada pantalla', () => {
+    expect(readable(370, false, 1, 5)).toBe(5);
     expect(readable(370, false, 1, 11)).toBe(3);
     expect(readable(370, false, 1, 20)).toBe(1);
-    expect(readable(370, false, 2, 20)).toBe(3);
+    expect(readable(370, false, 2, 5)).toBe(5);
     expect(readable(176, true, 2, 11)).toBeLessThan(3);
     expect(readable(370, false, 1, 90)).toBe(1);
   });

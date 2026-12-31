@@ -1,6 +1,7 @@
 import { COLORS, LIVES, type Route, type SourceId, type Tracks } from '../contract';
 import { dict } from '../i18n';
 import { dateLabel, yearDays, yearStart } from '../lib/time';
+import { FRONT } from '../map/lens';
 import { INSIDE } from '../rings/rings';
 import { set, state } from '../state';
 import { $, h, mount } from './dom';
@@ -28,8 +29,8 @@ function key(): Node[] {
       { class: 'key' },
       line({ stroke: COLORS[0], 'stroke-width': 5, opacity: INSIDE }), d.keyIn,
       line({ stroke: COLORS[0], 'stroke-width': 5 }), d.keyOut,
-      line({ stroke: COLORS[0], 'stroke-width': 5, opacity: 0.3 }), d.keyDim,
       line({ stroke: '#a8ff00', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }), d.keyZone,
+      line({ stroke: FRONT, 'stroke-width': 1.5 }), d.keyFront,
     ),
   ];
 }
@@ -47,13 +48,13 @@ export function renderTab(t: Tracks | null): void {
         'div',
         { class: 'now' },
         h('p', {}, d.filters.more(d.filters.lives[f.life])),
-        f.route !== 'all' && h('p', {}, d.filters.routes[f.route]),
+        f.route !== 'out' && h('p', {}, d.filters.routes[f.route]),
         !whole() && h('p', {}, `${d.filters.window} ${season()}`),
         h('p', {}, d.filters.sources[state.source]),
       ),
     ],
   );
-  mount($('legend'), t && [...key(), h('p', { class: 'note' }, d.filters.keyWidth), h('p', { class: 'note' }, d.filters.origin)]);
+  mount($('legend'), t && [...key(), h('p', { class: 'note' }, d.filters.keyWidth)]);
 }
 
 export function renderDock(t: Tracks | null): void {
@@ -69,7 +70,7 @@ export function renderDock(t: Tracks | null): void {
       'div',
       { class: 'pbody' },
       h('div', { class: 'group' }, h('span', {}, d.life), segment(LIVES.map((v) => [v, d.lives[v]] as [typeof v, string]), f.life, (life) => set({ filter: { ...f, life } }))),
-      h('div', { class: 'group' }, h('span', {}, d.route), segment<Route>([['all', d.routes.all], ['out', d.routes.out], ['far', d.routes.far]], f.route, (route) => set({ filter: { ...f, route } }))),
+      h('div', { class: 'group' }, h('span', {}, d.route), segment<Route>([['out', d.routes.out], ['far', d.routes.far]], f.route, (route) => set({ filter: { ...f, route } }))),
       h(
         'div',
         { class: 'group' },
@@ -83,7 +84,7 @@ export function renderDock(t: Tracks | null): void {
         h('span', {}, d.window),
         whole() ? h('p', { class: 'note' }, d.windowNote) : h('div', { class: 'between' }, season(), h('button', { type: 'button', class: 'link', onclick: () => set({ window: [0, 1] }) }, d.whole)),
       ),
-      h('div', { class: 'group' }, h('h3', {}, d.key), key(), h('p', { class: 'note' }, d.keyWidth), h('p', { class: 'note' }, d.origin)),
+      h('div', { class: 'group' }, h('h3', {}, d.key), key(), h('p', { class: 'note' }, d.keyWidth)),
     ),
   );
 }

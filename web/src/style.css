@@ -84,7 +84,7 @@ main { position: fixed; inset: calc(var(--top) + var(--safe-t)) 0 calc(var(--foo
 #tab button:hover { outline: 2px solid var(--lime); }
 #tab .now { font-size: 12px; line-height: 1.6; color: var(--dim); }
 #legend { position: absolute; z-index: 1; left: var(--gap); bottom: 106px; width: 226px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-body.card-open #legend, body.card-open #tab .now, body.menu-open #legend { display: none; }
+body.tight #legend, body.card-open #legend, body.card-open #tab .now, body.menu-open #legend { display: none; }
 #years canvas { width: 100%; height: 100%; touch-action: none; cursor: pointer; display: block; }
 #tip { position: absolute; z-index: 5; padding: 4px 8px; background: var(--black); border: 1px solid var(--white); font-size: 12px; pointer-events: none; white-space: nowrap; }
 #tip i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; }

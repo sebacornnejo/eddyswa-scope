@@ -14,3 +14,19 @@ export function gapBetween(front: Front): number | null {
   });
   return d.length < 5 ? null : d.reduce((a, b) => a + b, 0) / d.length;
 }
+
+/** Un frente: longitudes y latitudes seguidas. */
+export type Curve = [number, number][];
+/** Los dos frentes de cada año completo, por fuente: [Subantártico, de Brasil], en centésimas de grado y en diferencias (pipeline/frentes.py). */
+export type Fronts = Partial<Record<SourceId, { y0: number; anual: [number[] | null, number[] | null][] }>>;
+
+export function curves(f: Fronts, id: SourceId, year: number): [Curve, Curve] | null {
+  const q = f[id]?.anual[year - f[id].y0];
+  if (!q || !q[0] || !q[1]) return null;
+  return q.map((v) => {
+    const r: Curve = [];
+    let [x, y] = [0, 0];
+    for (let i = 0; i < v!.length; i += 2) r.push([(x += v![i]!) / 100, (y += v![i + 1]!) / 100]);
+    return r;
+  }) as [Curve, Curve];
+}

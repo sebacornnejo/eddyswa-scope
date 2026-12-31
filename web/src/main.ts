@@ -1,5 +1,5 @@
 import { COLORS, type Kind, type Tracks } from './contract';
-import { fetchBytes, load, select, tally } from './data/load';
+import { fetchBytes, formed, load, select, tally } from './data/load';
 import { browserLang, dict } from './i18n';
 import { dateLabel, num, position, yearDays, yearOf, yearStart } from './lib/time';
 import { loadBasemap } from './map/basemap';
@@ -10,7 +10,7 @@ import { renderCard } from './ui/card';
 import { autoFold, renderDock, renderTab } from './ui/dock';
 import { $, h, mount } from './ui/dom';
 import { renderDate, renderPlayer } from './ui/player';
-import type { Front } from './data/front';
+import type { Front, Fronts } from './data/front';
 import { renderRange } from './ui/range';
 import { renderSheet } from './ui/sheet';
 import { Years } from './ui/years';
@@ -24,8 +24,8 @@ const remembered = (() => {
   }
 })();
 const wanted = fromHash(location.hash);
-// en el teléfono, un solo año: con más, los arcos quedan demasiado finos para el dedo
-if (wanted.y0 === undefined && Math.min(innerWidth, innerHeight) < 560) state.y0 = state.y1;
+// en el teléfono, tres años: con más, los arcos quedan demasiado finos para el dedo
+if (wanted.y0 === undefined && Math.min(innerWidth, innerHeight) < 560) state.y0 = state.y1 - 2;
 Object.assign(state, wanted, { lang: remembered === 'es' || remembered === 'en' ? remembered : browserLang() });
 
 let tracks: Tracks | null = null;
@@ -34,7 +34,8 @@ const stage = new Stage($('stage'), () => {
   const d = dict(state.lang);
   return {
     west: d.west,
-    zone: d.places.zone,
+    title: d.places.zone,
+    frontNames: d.places.fronts as [string, string],
     places: [
       [-57.55, -38, 'Mar del Plata', 'l'],
       [-56.2, -34.9, 'Montevideo', 'l'],
@@ -44,8 +45,7 @@ const stage = new Stage($('stage'), () => {
       [-59.3, -52.6, d.places.falk],
       [-36.7, -55.4, d.places.georgia],
       [-45.4, -33.9, d.places.brazil],
-      [-58, -47.2, d.places.malvinas],
-      [-42, -39.4, d.places.ocean],
+      [-55, -48.2, d.places.malvinas],
     ],
   };
 }, () => {
@@ -129,13 +129,13 @@ const home = () => set({ view: { ...HOME } });
 
 // ------------------------------------------------ dibujo
 
-/** los elegidos de los dos tipos: los números de arriba no cambian al mirar uno solo */
+/** todos los formados en el período, de los dos tipos: los números de arriba no cambian al mirar uno solo. El mapa y los anillos llevan solo los que salen */
 let every: number[] = [];
 function refresh(): void {
   const t = tracks;
   if (!t) return;
-  every = select(t, { ...state.filter, kind: 'all' }, state.y0, state.y1, state.window);
-  stage.list = every.filter((i) => state.filter.kind === 'all' || t.kind[i] === state.filter.kind);
+  every = select(t, { ...state.filter, kind: 'all' }, state.y0, state.y1, state.window, formed);
+  stage.list = select(t, state.filter, state.y0, state.y1, state.window);
   years.tally = tally(t, state.filter);
   setLimit(t, stage.most());
   paint();
@@ -226,7 +226,7 @@ years.onHover = (q) => {
   if (!q || !t || !r) return void ($('tip').hidden = true);
   const i = q.year - t.y0;
   const d = dict(state.lang).read;
-  tip(q.x, q.y, String(q.year), ...([0, 1] as Kind[]).filter((k) => state.filter.kind === 'all' || state.filter.kind === k).map((k) => h('small', {}, chip(k), `${num(r.born[k][i]!, state.lang)} ${(k === 0 ? d.anti : d.cyc).toLowerCase()}`)));
+  tip(q.x, q.y, String(q.year), ...([0, 1] as Kind[]).filter((k) => state.filter.kind === 'all' || state.filter.kind === k).map((k) => h('small', {}, chip(k), `${num(r.born[k][i]!, state.lang)} ${(k === 0 ? d.anti : d.cyc).toLowerCase()}, ${d.gone(num(r.left[k][i]!, state.lang))}`)));
 };
 
 addEventListener('keydown', (e) => {
@@ -255,6 +255,14 @@ loadBasemap()
   })
   .catch(() => {
     /* sin costa el resto funciona igual */
+  });
+fetchBytes('./data/frentes.json')
+  .then((b) => {
+    stage.fronts = JSON.parse(new TextDecoder().decode(b)) as Fronts;
+    stage.mark('base');
+  })
+  .catch(() => {
+    /* sin los frentes el resto funciona igual */
   });
 fetchBytes('./data/confluencia.json')
   .then((b) => {

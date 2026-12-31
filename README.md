@@ -4,17 +4,17 @@
 
 ## Español
 
-Remolinos que nacen en la Confluencia Brasil-Malvinas, uno por uno, durante más de 60 años: **https://sebacornnejo.github.io/eddyswa-scope/**
+Remolinos con origen en la Confluencia Brasil-Malvinas que salen mar afuera, uno por uno, durante más de 60 años: **https://sebacornnejo.github.io/eddyswa-scope/**
 
 Hermana de [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) y [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). Es histórica: no se actualiza todos los días.
 
-- **Mapa redondo** con las trayectorias de uno a tres años, y un anillo por año donde cada arco es un remolino, del nacimiento al final.
+- **Mapa redondo** con las trayectorias de uno a cinco años y los frentes que chocan, y un anillo por año donde cada arco es la historia de vida de un remolino.
 - **Todos, anticiclónicos o ciclónicos**, por duración y por recorrido.
-- **Ficha de cada remolino:** dónde nació, cuánto vivió, hasta dónde llegó y si retiene su agua.
-- **Historia:** cómo cambian los nacimientos, la vida, la distancia y la latitud de la Confluencia.
+- **Ficha de cada remolino:** dónde se formó, cuánto duró, hasta dónde llegó y si retiene su agua.
+- **Historia:** cómo cambian con los años cuántos se forman, cuántos salen, hasta dónde llegan y la latitud de la Confluencia.
 - **Dos fuentes separadas:** modelo ACCESS-OM2-01 (1958–2023) y altimetría satelital (1993–2026).
 
-El modelo no incorpora observaciones: sus remolinos no son los que hubo en cada fecha. Sirven sus estadísticas.
+El modelo es un hindcast sin observaciones del océano: sus remolinos no son los que hubo en cada fecha. Sirven sus estadísticas, que coinciden con las del satélite: salen unos 3 por año y llegan a unos 300 km.
 
 ### Cómo está organizado
 
@@ -30,7 +30,9 @@ docs/      método con sus criterios y referencias
 ```bash
 python pipeline/bajar.py                      # nivel del mar del modelo, 42 GB
 python pipeline/bajar_satelite.py             # altimetría, 5 GB (requiere cuenta de Copernicus Marine)
-python pipeline/isobata.py GEBCO.nc           # isobata de 1000 m, con un recorte de GEBCO
+python pipeline/isobata.py GEBCO.nc           # isobata de 1000 m y fondo, con un recorte de GEBCO
+python pipeline/resumir.py                    # nivel del mar mensual del modelo
+python pipeline/frentes.py                    # los dos frentes y la zona de la Confluencia
 pipeline/detectar_todo.sh modelo              # remolinos de cada día
 pipeline/detectar_todo.sh satelite
 pipeline/todo.sh modelo; pipeline/todo.sh satelite   # trayectorias y archivos de la web
@@ -63,17 +65,17 @@ A Copernicus Marine, a quienes desarrollan py-eddy-tracker, y a [VisQuill](https
 
 ## English
 
-Eddies born in the Brazil-Malvinas Confluence, one by one, over more than 60 years: **https://sebacornnejo.github.io/eddyswa-scope/**
+Eddies formed in the Brazil-Malvinas Confluence and exported offshore, one by one, over more than 60 years: **https://sebacornnejo.github.io/eddyswa-scope/**
 
 Sister site of [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) and [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). It is historical and is not updated daily.
 
-- **Round map** with the tracks of one to three years, and one ring per year where each arc is an eddy, from birth to end.
+- **Round map** with the tracks of one to five years and the colliding fronts, and one ring per year where each arc is the lifetime of an eddy.
 - **All, anticyclonic or cyclonic**, by lifetime and by journey.
-- **A card for each eddy:** where it was born, how long it lived, how far it got and whether it holds its water.
-- **History:** how births, lifetime, distance and the latitude of the Confluence change.
+- **A card for each eddy:** where it formed, how long it lasted, how far it got and whether it holds its water.
+- **History:** how the number formed, the number exported, the distance they reach and the latitude of the Confluence change over the years.
 - **Two separate sources:** the ACCESS-OM2-01 model (1958–2023) and satellite altimetry (1993–2026).
 
-The model does not use observations, so its eddies are not the ones that existed on each date. Its statistics are what matters.
+The model is a hindcast without ocean observations, so its eddies are not the ones that existed on each date. Its statistics are what matters, and they agree with the satellite record: about 3 eddies exported per year, reaching about 300 km.
 
 ### How it is organised
 

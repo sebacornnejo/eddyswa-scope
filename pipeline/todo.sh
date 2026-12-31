@@ -7,4 +7,4 @@ until grep -q '^FIN' "$L"; do sleep 60; done; echo "$(date '+%d/%m %H:%M') detec
 for q in A C; do $PY pipeline/seguir.py $q --fuente "$F" & done; wait
 for q in A C; do [[ -s "datos/${T}_$q.npz" ]] || { echo "falló el seguimiento de $q"; exit 1; }; done
 for q in A C; do $PY pipeline/coser.py $q --fuente "$F" & done; wait
-$PY pipeline/exportar.py "$F"; $PY pipeline/confluencia.py; echo "LISTO $(date '+%d/%m %H:%M')"
+$PY pipeline/frentes.py; $PY pipeline/exportar.py "$F"; $PY pipeline/confluencia.py; echo "LISTO $(date '+%d/%m %H:%M')"

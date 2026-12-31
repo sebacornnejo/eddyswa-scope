@@ -1,5 +1,6 @@
 /** El mapa redondo: fondo, trayectorias y remolinos en movimiento. Solo dibuja; no guarda estado propio. */
 import { COLORS, NEVER, type Kind, type Tracks } from '../contract';
+import type { Curve } from '../data/front';
 import type { Projection } from '../lib/geo';
 import { unit } from '../lib/geo';
 import { trace, type Basemap } from './basemap';
@@ -27,7 +28,46 @@ function line(ctx: CanvasRenderingContext2D, p: Projection, pts: [number, number
 /** Lugares de referencia: [lon, lat, nombre, lado del punto]. Sin lado es un nombre suelto. */
 export type Place = [number, number, string, ('l' | 'r')?];
 
-export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, zone: [number, number][], west: string, places: Place[], title: string, quick: boolean): void {
+/** Color de los frentes: ni el de los remolinos ni el de la zona. */
+export const FRONT = '#a98bff';
+
+/** Rectángulo en pantalla: izquierda, arriba, derecha, abajo. */
+export type Rect = [number, number, number, number];
+
+/** Los dos frentes del año, con su nombre al este de donde chocan. Devuelve lo que ocupan los nombres. */
+function drawFronts(ctx: CanvasRenderingContext2D, p: Projection, fronts: [Curve, Curve], names: [string, string]): Rect[] {
+  ctx.strokeStyle = FRONT;
+  ctx.lineWidth = 1.3;
+  ctx.globalAlpha = 0.85;
+  for (const c of fronts) {
+    line(ctx, p, c);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (p.r < 200) return [];
+  ctx.fillStyle = FRONT;
+  ctx.textAlign = 'center';
+  return fronts.flatMap((c, i): Rect[] => {
+    const w = ctx.measureText(names[i]!).width / 2;
+    // el lugar más cercano a 43°O donde el nombre entra entero, sin llegar a los números de la grilla
+    const q = c.map(([x, y]) => ({ d: Math.abs(x + 43), ...p.point(x, y) })).filter((a) => a.d < 6 && a.x + w < p.cx + p.r * 0.76 && [-w, w].every((m) => Math.hypot(a.x + m - p.cx, a.y - p.cy) < p.r - 12)).sort((a, b) => a.d - b.d)[0];
+    // el Subantártico lleva el nombre por debajo y el de Brasil por encima: así no se tocan aunque vayan juntos
+    if (!q) return [];
+    const y = q.y + (i ? -11 : 13);
+    ctx.fillText(names[i]!, q.x, y);
+    return [[q.x - w, y - 7, q.x + w, y + 7]];
+  });
+}
+
+export interface Scene {
+  zone: [number, number][];
+  title: string;
+  fronts: [Curve, Curve] | null;
+  frontNames: [string, string];
+  west: string;
+  places: Place[];
+}
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, { zone, title, fronts, frontNames, west, places }: Scene, quick: boolean): Rect[] {
   ctx.save();
   clip(ctx, p);
   ctx.fillStyle = INK.sea;
@@ -93,21 +133,26 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
     if (side) ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     ctx.fillText(name, q.x + (side === 'l' ? -6 : side === 'r' ? 6 : 0), q.y);
   }
+  const taken = fronts ? drawFronts(ctx, p, fronts, frontNames) : [];
   // la zona de la Confluencia
   line(ctx, p, zone);
   ctx.setLineDash([5, 4]);
   ctx.strokeStyle = '#a8ff00';
   ctx.lineWidth = 1.2;
   ctx.stroke();
-  // su nombre, afuera de la esquina sudeste: por ahí pasan menos trayectorias. En un mapa chico molesta
+  // su nombre, afuera por el sudeste. En un mapa chico molesta
   if (zone.length && p.r > 200) {
-    const [x, y] = zone[zone.length - 2]!;
+    const [x, y] = zone.reduce((a, b) => (b[0] - b[1] > a[0] - a[1] ? b : a));
     const q = p.point(x, y);
     ctx.fillStyle = '#a8ff00';
     ctx.textAlign = 'left';
-    if (inside({ x: q.x + 80, y: q.y - 6 }, 4)) ctx.fillText(title, q.x + 7, q.y - 6);
+    if (inside({ x: q.x + 80, y: q.y - 6 }, 4)) {
+      ctx.fillText(title, q.x + 7, q.y - 6);
+      taken.push([q.x + 7, q.y - 13, q.x + 7 + ctx.measureText(title).width, q.y + 1]);
+    }
   }
   ctx.restore();
+  return taken;
 }
 
 /** Tres grosores según la amplitud (cm): los intensos se ven primero. */
@@ -122,7 +167,7 @@ export interface Drawn {
   size: number;
 }
 
-/** Trayectorias de los remolinos dados. Dentro de la zona van tenues; al salir toman todo su color. */
+/** Trayectorias de los remolinos dados. Dentro de la zona van tenues; mar afuera toman todo su color. */
 export function drawTracks(ctx: CanvasRenderingContext2D, p: Projection, t: Tracks, list: number[], o: { dim: number; until?: number; from?: number; every?: number; glow?: boolean }): Drawn {
   const every = o.every ?? 1;
   let total = 0;

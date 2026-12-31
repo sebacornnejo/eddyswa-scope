@@ -1,7 +1,7 @@
 /**
  * Los años como anillos alrededor del mapa. Cada anillo es un año que avanza como un reloj, con un corte arriba donde van los números.
- * Cada arco es un remolino, del día en que nace al último: hacia afuera los anticiclónicos, hacia el mapa los ciclónicos.
- * Apagado mientras está en la zona, pleno desde que sale.
+ * Cada arco es la historia de vida de un remolino, del primer día al último: hacia afuera los anticiclónicos, hacia el mapa los ciclónicos.
+ * Apagado mientras está en la Confluencia, pleno desde que sale mar afuera.
  */
 import { COLORS, MAX_YEARS, NEVER, type Kind, type Tracks } from '../contract';
 import { yearDays, yearStart } from '../lib/time';
@@ -35,8 +35,8 @@ export interface Geometry {
 }
 
 /** Parte del radio que se lleva cada año: con menos años, anillos más anchos y mapa más grande. */
-const SHARE = { wide: [0.18, 0.15, 0.135], small: [0.23, 0.18, 0.14] };
-export const band = (years: number, small: boolean): number => years * SHARE[small ? 'small' : 'wide'][Math.min(3, years) - 1]!;
+const SHARE = { wide: [0.18, 0.15, 0.12, 0.1, 0.085], small: [0.23, 0.18, 0.14, 0.115, 0.1] };
+export const band = (years: number, small: boolean): number => years * SHARE[small ? 'small' : 'wide'][Math.min(MAX_YEARS, years) - 1]!;
 
 export const spacing = (g: Geometry, years: number): number => (g.outer - g.inner) / years;
 
@@ -61,7 +61,7 @@ export function rows(g: Geometry, years: number, depth: [number, number][]): Row
   return { unit, thick: Math.max(1, unit - Math.max(1, Math.min(2, unit * 0.25))), gap, base: depth.map(([a, c]) => (gap - unit * (a + c) - MIDDLE) / 2 + unit * c + MIDDLE / 2) };
 }
 
-/** Cuántos anillos se leen: hasta tres, mientras cada carril tenga un ancho que el ojo separe en esa pantalla. */
+/** Cuántos anillos se leen: hasta MAX_YEARS, mientras cada carril tenga un ancho que el ojo separe en esa pantalla. */
 export function readable(outer: number, small: boolean, dpr: number, busy: number): number {
   const least = dpr >= 1.5 ? 1.8 : 2.6;
   for (let n = MAX_YEARS; n > 1; n--) if (pitch((outer * band(n, small)) / n, busy, small) >= least) return n;
@@ -141,7 +141,7 @@ export function drawRings(ctx: CanvasRenderingContext2D, g: Geometry, t: Tracks,
   }
   ctx.lineCap = 'butt';
   const k = quiet ? 0.4 : 1;
-  for (const a of l.arcs) drawArc(ctx, g, r, t, s, a, 0, COLORS[t.kind[a.i] as Kind], (a.on ? INSIDE : 0.3) * k, (a.on ? 1 : 0.42) * k);
+  for (const a of l.arcs) drawArc(ctx, g, r, t, s, a, 0, COLORS[t.kind[a.i] as Kind], INSIDE * k, k);
   ctx.restore();
 }
 
@@ -186,7 +186,7 @@ export function arcAt(g: Geometry, t: Tracks, l: Lanes, s: State0, x: number, y:
 /** Dónde se agarra la fecha: afuera de todos los anillos, para no tapar ningún arco. */
 export const handle = (g: Geometry): number => g.outer + (g.small ? 3 : 5);
 
-/** Lo que se mueve sobre los anillos: ventana de nacimiento y cursor de la fecha. */
+/** Lo que se mueve sobre los anillos: época del año y cursor de la fecha. */
 export function drawCursor(ctx: CanvasRenderingContext2D, g: Geometry, s: State0, year: number, f: number): void {
   const years = s.y1 - s.y0 + 1;
   const [a0, a1] = [angle(s.window[0]), angle(s.window[1])];

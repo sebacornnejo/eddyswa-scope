@@ -12,6 +12,7 @@ async def abrir(p, w, h, movil=False, hash_='', idioma='es-AR'):
     await q.goto(URL+hash_); await q.wait_for_selector('#player button', timeout=30000); await q.wait_for_timeout(700); return b, q
 num = lambda s: int(re.sub(r'\D', '', s) or 0)
 async def nacidos(q): return num(await q.locator('#reads b').first.evaluate('e => e.firstChild.textContent'))
+async def salen(q): return num(await q.inner_text('#reads .opt b small'))
 async def geo(q): return await q.evaluate("""() => { const e = document.querySelector('#stage'), r = e.getBoundingClientRect(), [x, y, l, i, o] = e.dataset.g.split(',').map(Number); return {x: r.left+x, y: r.top+y, l, i, o} }""")
 async def menu(q):
     if not await q.locator('#dock').is_visible(): await q.click('#tab button'); await q.wait_for_timeout(250)
@@ -34,8 +35,8 @@ async def computadora(p):
     x = await arcos(); ver(min(x) > 500, 'hay arcos de los dos tipos', x); await T.nth(1).click(); await q.wait_for_timeout(250); x = await arcos(); ver(x[0] > 500 and x[1] < 40 and await T.nth(1).get_attribute('aria-pressed') == 'true', 'solo anticiclónicos', x); await foto(q, 'anticiclonicos')
     await T.nth(2).click(); await q.wait_for_timeout(250); x = await arcos(); ver(x[1] > 500 and x[0] < 40 and await nacidos(q) == ini, 'solo ciclónicos, y los números no cambian', x); await T.nth(0).click()
     await menu(q); await foto(q, 'menu'); await q.mouse.move(150, 200); await q.wait_for_timeout(100); await q.mouse.move(720, 300); await q.wait_for_timeout(1400); ver(not await q.locator('#dock').is_visible(), 'el menú se pliega solo al salir'); await menu(q); await q.mouse.click(345, 840); await q.wait_for_timeout(250); ver(not await q.locator('#dock').is_visible(), 'y al tocar afuera'); await menu(q)
-    g4 = q.locator('#dock .group').nth(0).locator('button'); await g4.nth(0).click(); await q.wait_for_timeout(200); n4 = await nacidos(q); await g4.nth(2).click(); await q.wait_for_timeout(200); n6 = await nacidos(q); ver(n4 >= ini >= n6 and n4 > n6, 'más vida mínima, menos remolinos', (n4, ini, n6)); await g4.nth(1).click()
-    r = q.locator('#dock .group').nth(1).locator('button'); await r.nth(1).click(); await q.wait_for_timeout(200); s = await nacidos(q); await r.nth(2).click(); await q.wait_for_timeout(200); l = await nacidos(q); ver(ini >= s >= l, 'los filtros de recorrido se van cerrando', (ini, s, l)); await r.nth(0).click()
+    g4 = q.locator('#dock .group').nth(0).locator('button'); await g4.nth(1).click(); await q.wait_for_timeout(200); n4 = await nacidos(q); await g4.nth(2).click(); await q.wait_for_timeout(200); n6 = await nacidos(q); ver(ini > n4 > n6, 'más duración mínima, menos remolinos', (ini, n4, n6)); await g4.nth(0).click()
+    r = q.locator('#dock .group').nth(1).locator('button'); s = await salen(q); await r.nth(1).click(); await q.wait_for_timeout(200); l = await salen(q); ver(ini > s > l >= 0 and await nacidos(q) == ini, 'menos remolinos llegan lejos, y el total no cambia', (ini, s, l)); await r.nth(0).click()
     g = await geo(q); x, y = en_anillo(g, 1, g['o']+3); await q.mouse.move(x, y); await q.mouse.down(); x, y = en_anillo(g, .5, g['o']+3)
     for f in (.95, .85, .7, .6, .5): await q.mouse.move(*en_anillo(g, f, g['o']+3))
     await q.mouse.up(); await q.wait_for_timeout(250); v = await nacidos(q); ver(0 < v < ini, 'la ventana del año filtra', (v, ini)); await menu(q); ver(await q.locator('#dock .between').count() == 1, 'dice entre qué fechas'); await foto(q, 'ventana'); await q.click('#dock .between button'); await q.wait_for_timeout(200); ver(await nacidos(q) == ini, 'vuelve al año entero')
@@ -55,13 +56,13 @@ async def computadora(p):
     R = q.locator('#range button')
     async def per(): await q.wait_for_timeout(200); return (await q.inner_text('#reads small >> nth=0'))[-9:]
     v0 = await per(); await R.nth(0).click(); v1 = await per(); await R.nth(2).click(); v2 = await per(); ver(v0 == v2 != v1, 'un año antes y uno después', (v0, v1, v2)); largo = set()
-    for _ in range(3): await R.nth(1).click(); await per(); largo.add(await R.nth(1).inner_text())
-    ver(len(largo) == 3 and await per() == v0, 'uno, dos o tres años', largo)
+    for _ in range(5): await R.nth(1).click(); await per(); largo.add(await R.nth(1).inner_text())
+    ver(len(largo) == 5 and await per() == v0, 'de uno a cinco años', largo)
     y0 = await q.inner_text('#reads small >> nth=0'); bx = await q.locator('#years canvas').bounding_box(); await q.mouse.click(bx['x']+bx['width']*.6, bx['y']+bx['height']*.3); await q.wait_for_timeout(300); y1 = await q.inner_text('#reads small >> nth=0'); ver(y0 != y1, 'tocar los años cambia el período', (y0, y1))
     await q.click('#tools button:nth-child(2)'); await q.wait_for_timeout(400); ver(await q.locator('#sheet .chart').count() >= 5, 'historia con sus gráficos', await q.locator('#sheet .chart').count()); ver(await q.locator('#sheet tbody tr').count() >= 2, 'tabla por década'); await foto(q, 'historia'); m = await desborde(q); ver(not m, 'historia sin desbordes', m)
     c0 = await q.locator('#sheet .chart svg').first.bounding_box(); await q.mouse.click(c0['x']+c0['width']*.7, c0['y']+60); await q.wait_for_timeout(300); ver(not await q.locator('#sheet').is_visible(), 'tocar un año del gráfico lleva a los anillos')
     await q.click('#tools button:last-child'); await q.wait_for_timeout(300); ver('COSIMA' in await q.inner_text('#sheet'), 'créditos'); await foto(q, 'acerca'); await q.keyboard.press('Escape')
-    await q.click('#tools button:nth-child(3)'); await q.wait_for_timeout(300); ver('Born in the Confluence' in await q.inner_text('#reads') and await q.evaluate('document.documentElement.lang') == 'en', 'inglés'); await foto(q, 'ingles')
+    tx = await q.evaluate('document.body.innerText'); ver(not re.search(r'\bnac(e|en|ió|idos?|imientos?)\b|fuera de lo elegido', tx, re.I), 'no quedan «nacimientos»'); await q.click('#tools button:nth-child(3)'); await q.wait_for_timeout(300); ver('Formed in the Confluence' in await q.inner_text('#reads') and await q.evaluate('document.documentElement.lang') == 'en', 'inglés'); await foto(q, 'ingles')
     ver(not q.err, 'sin errores ni pedidos a terceros', q.err[:3]); await b.close()
     if h: b, q = await abrir(p, 1440, 900, hash_='#'+u.split('#')[1]); ver(await q.inner_text('#card h2') == n, 'el enlace compartido abre lo mismo'); await b.close()
 

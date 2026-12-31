@@ -36,9 +36,11 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
   for (let i = 0; i < years; i++) {
     const y = y0 + i;
     if (y % 10) continue;
-    // donde está el marco van sus propios años
-    const clear = b.vertical ? 15 : 34;
-    const near = place(b, years, i) > place(b, years, from - y0) - clear && place(b, years, i) < place(b, years, to - y0 + 1) + clear - s;
+    // donde está el marco van sus propios años; en horizontal, su texto es más ancho que el marco y no se sale del borde
+    const at = place(b, years, i);
+    const [f0, f1] = [place(b, years, from - y0), place(b, years, to - y0 + 1)];
+    const c = Math.max(33, Math.min(b.w - 33, (f0 + f1) / 2));
+    const near = b.vertical ? at > f0 - 15 && at < f1 + 15 - s : at + 30 > c - 35 && at < c + 35;
     const a = Math.round(place(b, years, i)) + 0.5;
     ctx.beginPath();
     if (b.vertical) {

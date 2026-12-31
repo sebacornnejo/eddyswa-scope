@@ -1,7 +1,7 @@
-import { LIVES, MAX_YEARS, type Filter, type KindFilter, type Lang, type MinLife, type Route, type SourceId, type Tracks, type View } from './contract';
+import { LIFE, LIVES, MAX_YEARS, type Filter, type KindFilter, type Lang, type MinLife, type Route, type SourceId, type Tracks, type View } from './contract';
 import { dayOf, iso, yearDays, yearStart } from './lib/time';
 
-export const HOME: View = { lon: -51, lat: -42, km: 1100 };
+export const HOME: View = { lon: -49.5, lat: -41.8, km: 950 };
 
 export interface State {
   lang: Lang;
@@ -9,7 +9,7 @@ export interface State {
   filter: Filter;
   y0: number;
   y1: number;
-  /** ventana de nacimiento dentro del año, en fracciones: [0, 1] es el año entero */
+  /** época del año en que se formaron, en fracciones: [0, 1] es el año entero */
   window: [number, number];
   /** fecha que marca el cursor, en días (con decimales mientras corre) */
   t: number;
@@ -31,9 +31,9 @@ export const SPEEDS = [15, 30, 60, 120] as const;
 export const state: State = {
   lang: 'es',
   source: 'modelo',
-  filter: { kind: 'all', life: 70, route: 'all' },
-  // los últimos años completos: a los nacidos a fines de 2023 no les da el tiempo de cumplir la vida mínima
-  y0: 2020,
+  filter: { kind: 'all', life: LIFE, route: 'out' },
+  // los últimos años completos: a los formados a fines de 2023 no les da el tiempo de salir
+  y0: 2018,
   y1: 2022,
   window: [0, 1],
   t: 0,
@@ -118,7 +118,7 @@ export function setYears(t: Tracks, y0: number, y1: number): void {
   set({ y0: a, y1: b, t: Math.max(t.first, Math.min(t.last, c)) });
 }
 
-// ------------------------------------------------ dirección compartible: #modelo/2019-2023/A2021-07/2021-05-02/A/70/out
+// ------------------------------------------------ dirección compartible: #y=2020-2022&k=A&v=70&r=far&d=2021-05-02&e=A2021-07
 
 const kindText = (k: KindFilter) => (k === 'all' ? 'AC' : k === 0 ? 'A' : 'C');
 
@@ -128,8 +128,8 @@ export function toHash(): string {
   q.set('y', `${state.y0}-${state.y1}`);
   if (state.source !== 'modelo') q.set('s', state.source);
   if (f.kind !== 'all') q.set('k', kindText(f.kind));
-  if (f.life !== 70) q.set('v', String(f.life));
-  if (f.route !== 'all') q.set('r', f.route);
+  if (f.life !== LIFE) q.set('v', String(f.life));
+  if (f.route !== 'out') q.set('r', f.route);
   q.set('d', iso(state.t));
   if (state.pick) q.set('e', state.pick);
   return `#${q}`;
@@ -142,11 +142,10 @@ export function fromHash(hash: string): Partial<State> {
   if (y) Object.assign(r, { y0: Number(y[1]), y1: Number(y[2]) });
   if (q.get('s') === 'satelite') r.source = 'satelite';
   const life = Number(q.get('v'));
-  const route = q.get('r');
   r.filter = {
     kind: q.get('k') === 'A' ? 0 : q.get('k') === 'C' ? 1 : 'all',
-    life: (LIVES as readonly number[]).includes(life) ? (life as MinLife) : 70,
-    route: route === 'out' || route === 'far' ? (route as Route) : 'all',
+    life: (LIVES as readonly number[]).includes(life) ? (life as MinLife) : LIFE,
+    route: (q.get('r') === 'far' ? 'far' : 'out') as Route,
   };
   const d = q.get('d') ?? '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(dayOf(d))) r.t = dayOf(d);

@@ -108,16 +108,13 @@ export function load(id: SourceId, onProgress?: (part: number) => void): Promise
   return p;
 }
 
-/** ¿Pasa el filtro de tipo, vida y recorrido? El período se mira aparte. */
-export function passes(t: Tracks, i: number, f: Filter): boolean {
-  if (f.kind !== 'all' && t.kind[i] !== f.kind) return false;
-  if (t.n[i]! < f.life) return false;
-  if (f.route !== 'all' && t.out[i] === NEVER) return false;
-  return f.route !== 'far' || t.far[i]! >= FAR_KM;
-}
+/** Con origen en la Confluencia, del tipo y la duración elegidos: lo que cuentan los números de arriba. El período se mira aparte. */
+export const formed = (t: Tracks, i: number, f: Filter): boolean => (f.kind === 'all' || t.kind[i] === f.kind) && t.n[i]! >= f.life;
+/** De esos, los que salen mar afuera: lo que se dibuja en el mapa y los anillos. */
+export const passes = (t: Tracks, i: number, f: Filter): boolean => formed(t, i, f) && t.out[i] !== NEVER && (f.route !== 'far' || t.far[i]! >= FAR_KM);
 
 export interface Tally {
-  /** por año desde t.y0: nacidos de cada tipo, y de esos los que salieron de la zona */
+  /** por año desde t.y0: formados de cada tipo, y de esos los que salen mar afuera */
   born: [Uint16Array, Uint16Array];
   left: [Uint16Array, Uint16Array];
   max: number;
@@ -127,41 +124,40 @@ export function tally(t: Tracks, f: Filter): Tally {
   const make = () => new Uint16Array(years);
   const r: Tally = { born: [make(), make()], left: [make(), make()], max: 1 };
   for (let i = 0; i < t.count; i++) {
-    if (!passes(t, i, f)) continue;
+    if (!formed(t, i, f)) continue;
     const y = yearOf(t.day0[i]!) - t.y0;
     const k = t.kind[i] as Kind;
     r.max = Math.max(r.max, ++r.born[k][y]!);
-    if (t.out[i] !== NEVER) r.left[k][y]!++;
+    if (passes(t, i, f)) r.left[k][y]!++;
   }
   return r;
 }
 
 export interface Daily {
-  /** por día desde el 1 de enero de y0: vivos dentro y fuera de la zona, de cada tipo */
+  /** por día desde el 1 de enero de y0: activos dentro de la zona y ya mar afuera, de cada tipo */
   from: number;
   inside: [Uint8Array, Uint8Array];
   outside: [Uint8Array, Uint8Array];
 }
-export function daily(t: Tracks, f: Filter, y0: number, y1: number): Daily {
+export function daily(t: Tracks, list: number[], y0: number, y1: number): Daily {
   const from = yearStart(y0);
   const len = yearStart(y1 + 1) - from;
   const make = () => new Uint8Array(len);
   const r: Daily = { from, inside: [make(), make()], outside: [make(), make()] };
-  for (let i = 0; i < t.count; i++) {
+  for (const i of list) {
     const a = t.day0[i]! - from;
-    if (a + t.n[i]! <= 0 || a >= len || !passes(t, i, f)) continue;
     const k = t.kind[i] as Kind;
     for (let d = Math.max(0, -a); d < t.n[i]! && a + d < len; d++) (d >= t.out[i]! ? r.outside : r.inside)[k][a + d]!++;
   }
   return r;
 }
 
-/** Remolinos nacidos entre los años dados y dentro de la ventana de fechas (fracciones del año). */
-export function select(t: Tracks, f: Filter, y0: number, y1: number, window: [number, number]): number[] {
+/** Remolinos formados entre los años dados y dentro de la época elegida (fracciones del año), por fecha. */
+export function select(t: Tracks, f: Filter, y0: number, y1: number, window: [number, number], test = passes): number[] {
   const r: number[] = [];
   for (let i = 0; i < t.count; i++) {
     const y = yearOf(t.day0[i]!);
-    if (y < y0 || y > y1 || !passes(t, i, f)) continue;
+    if (y < y0 || y > y1 || !test(t, i, f)) continue;
     const q = (t.day0[i]! - yearStart(y)) / (yearStart(y + 1) - yearStart(y));
     if (q >= window[0] && q <= window[1]) r.push(i);
   }

@@ -5,14 +5,15 @@ export type SourceId = 'modelo' | 'satelite';
 /** 0 anticiclónico, 1 ciclónico */
 export type Kind = 0 | 1;
 export type KindFilter = 'all' | Kind;
-/** all: todos · out: salieron de la Confluencia · far: además llegaron lejos (FAR_KM o más del lugar donde nacieron) */
-export type Route = 'all' | 'out' | 'far';
+/** Lo que se dibuja. out: los que salen mar afuera · far: de esos, los que llegan a FAR_KM o más de donde se formaron */
+export type Route = 'out' | 'far';
 
 export const LIVES = [28, 70, 180] as const;
 export type MinLife = (typeof LIVES)[number];
+export const LIFE: MinLife = 28;
 export const FAR_KM = 500;
-/** Más de tres anillos ya no se leen: los arcos quedan demasiado finos. */
-export const MAX_YEARS = 3;
+/** Tope de anillos. Cuántos se leen de verdad depende de la pantalla y de cuántos remolinos haya: ver readable(). */
+export const MAX_YEARS = 5;
 export const NEVER = 65535;
 
 export const COLORS: Record<Kind, string> = { 0: '#ff7a3d', 1: '#39b6ff' };
@@ -45,7 +46,7 @@ export interface Tracks {
   marks: Uint8Array;
   start: Int32Array;
   id: string[];
-  /** km del nacimiento al punto más lejano, y del nacimiento al final */
+  /** km de donde se formó al punto más lejano, y al final */
   far: Float32Array;
   net: Float32Array;
   path: Float32Array;
