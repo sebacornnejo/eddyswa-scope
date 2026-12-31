@@ -77,7 +77,7 @@ export function renderCard(t: Tracks | null, i: number, hooks: Hooks): void {
       { class: 'pbody' },
       h('div', { class: 'kind' }, h('i', { style: `background:${COLORS[k]}` }), h('div', {}, h('b', {}, d.kinds[k]), h('small', {}, `${d.life} ${num(n, L)} ${d.days}`))),
       lifeChart(t, i),
-      h('p', { class: 'note zone' }, t.out[i] === NEVER ? d.edge : d.edgeOut),
+      t.out[i] === NEVER ? null : h('p', { class: 'note zone' }, d.edgeOut),
       h(
         'dl',
         { class: 'facts' },

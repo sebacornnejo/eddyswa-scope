@@ -65,7 +65,6 @@ export const es = {
     days: 'días',
     left: 'Salió mar afuera',
     never: 'No salió mar afuera',
-    edge: 'Límite de la CBM.',
     edgeOut: 'Límite de la CBM, y el día en que sale mar afuera.',
     onDay: (n: string) => `a los ${n} días`,
     net: 'Terminó a',

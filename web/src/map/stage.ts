@@ -187,7 +187,7 @@ export class Stage {
     if (this.dirty.has('base')) {
       const c = wipe('base');
       const { west, places } = this.words();
-      this.taken0 = drawBase(c, p, this.map, { west, places, zone: t?.head.zona ?? [], edge: this.picked() >= 0, fronts: t && curves(this.fronts, t.head.id, this.year) }, !!this.quick);
+      this.taken0 = drawBase(c, p, this.map, { west, places, fronts: t && curves(this.fronts, t.head.id, this.year) }, !!this.quick);
       c.strokeStyle = '#5700ff';
       c.lineWidth = 2;
       c.beginPath();

@@ -66,7 +66,6 @@ export const en: Dict = {
     days: 'days',
     left: 'Exported offshore',
     never: 'Never exported offshore',
-    edge: 'Edge of the BMC.',
     edgeOut: 'Edge of the BMC, and the day it is exported offshore.',
     onDay: (n: string) => `after ${n} days`,
     net: 'Ended',

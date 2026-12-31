@@ -47,15 +47,12 @@ function drawFronts(ctx: CanvasRenderingContext2D, p: Projection, fronts: [Curve
 }
 
 export interface Scene {
-  zone: [number, number][];
-  /** el límite de la zona solo acompaña a un remolino elegido; si no, alcanza con su sigla */
-  edge: boolean;
   fronts: [Curve, Curve] | null;
   west: string;
   places: Place[];
 }
 /** Devuelve lo que ocupan los números y los lugares. */
-export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, { zone, edge, fronts, west, places }: Scene, quick: boolean): Rect[] {
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, { fronts, west, places }: Scene, quick: boolean): Rect[] {
   const taken: Rect[] = [];
   // la costa sigue detrás de toda la página, apagada: el círculo es una lupa sobre el mismo mapa
   if (map) {
@@ -139,14 +136,6 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
     taken.push([start(side) - 3, q.y - 8, start(side) + w + 3, q.y + 8]);
   }
   if (fronts) drawFronts(ctx, p, fronts);
-  if (edge) {
-    line(ctx, p, zone);
-    ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = '#a8ff00';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
   // el borde del círculo se oscurece apenas: da profundidad a la lupa
   const shade = ctx.createRadialGradient(p.cx, p.cy, p.r * 0.88, p.cx, p.cy, p.r);
   shade.addColorStop(0, 'rgba(0,0,0,0)');
