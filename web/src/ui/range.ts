@@ -12,7 +12,7 @@ export function renderRange(t: Tracks | null): void {
   mount(
     $('range'),
     t && [
-      h('small', {}, d.title, h('span', { class: 'long' }, d.title2)),
+      h('small', {}, d.title),
       h(
         'div',
         {},

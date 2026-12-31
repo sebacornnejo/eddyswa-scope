@@ -1,10 +1,10 @@
 import { COLORS, type Kind, type Tracks } from './contract';
 import { fetchBytes, formed, load, select, tally } from './data/load';
 import { browserLang, dict } from './i18n';
-import { dateLabel, num, position, yearDays, yearOf, yearStart } from './lib/time';
+import { dateLabel, num, position, yearOf, yearStart } from './lib/time';
 import { loadBasemap } from './map/basemap';
 import { Stage, type Hover } from './map/stage';
-import { fitYears, fromHash, HOME, set, setLimit, setYears, state, subscribe, toHash } from './state';
+import { fitYears, fromHash, HOME, middle, set, setLimit, chooseYears, state, subscribe, toHash } from './state';
 import { renderBridge } from './ui/bridge';
 import { renderCard } from './ui/card';
 import { autoFold, renderDock, renderTab } from './ui/dock';
@@ -34,8 +34,8 @@ const stage = new Stage($('stage'), () => {
   const d = dict(state.lang);
   return {
     west: d.west,
-    title: d.places.zone,
-    frontNames: d.places.fronts as [string, string],
+    title: d.short.bmc,
+    frontNames: [d.short.saf, d.short.stf],
     places: [
       [-57.55, -38, 'Mar del Plata', 'l'],
       [-56.2, -34.9, 'Montevideo', 'l'],
@@ -44,14 +44,16 @@ const stage = new Stage($('stage'), () => {
       [18.4, -33.9, d.places.cape, 'r'],
       [-59.3, -52.6, d.places.falk],
       [-36.7, -55.4, d.places.georgia],
-      [-45.4, -33.9, d.places.brazil],
-      [-55, -48.2, d.places.malvinas],
+      [-49.2, -36.1, d.places.brazil],
+      [-57.2, -47.2, d.places.malvinas],
     ],
   };
 }, () => {
   const [side, card] = [$('years'), $('card')];
   const over = getComputedStyle(side).position === 'absolute';
-  return { left: over && !card.hidden ? card.offsetLeft + card.offsetWidth : 0, right: over ? side.offsetWidth : 0 };
+  // en el teléfono la ficha sube desde abajo: el mapa se acomoda en lo que queda libre
+  const [page, low] = [$('stage'), !over && !card.hidden];
+  return { left: over && !card.hidden ? card.offsetLeft + card.offsetWidth : 0, right: over ? side.offsetWidth : 0, bottom: low ? Math.max(0, page.offsetTop + page.offsetHeight - card.offsetTop) : 0 };
 }, () => tracks && setLimit(tracks, stage.most()));
 const years = new Years($('years').querySelector('.bars')!);
 
@@ -81,7 +83,7 @@ async function open(): Promise<void> {
     state.y0 = a;
     state.y1 = b;
     const y = yearOf(state.t);
-    if (!state.t || y < a || y > b) state.t = Math.min(t.last, yearStart(b) + Math.floor(yearDays(b) / 2));
+    if (!state.t || y < a || y > b) state.t = Math.min(t.last, middle(b));
     const i = state.pick ? t.id.indexOf(state.pick) : -1;
     if (i < 0) state.pick = null;
     else if (state.t < t.day0[i]! || state.t >= t.day0[i]! + t.n[i]!) state.t = t.day0[i]!;
@@ -108,8 +110,9 @@ function toggle(): void {
   const i = picked();
   const end = i >= 0 ? t.day0[i]! + t.n[i]! - 1 : Math.min(t.last, yearStart(state.y1 + 1) - 1);
   const from = i >= 0 ? t.day0[i]! : Math.max(t.first, yearStart(state.y0));
-  // si ya terminó, empieza de nuevo
-  set({ playing: true, ...(state.t >= end - 0.5 || state.t < from ? { t: from } : {}) });
+  // si ya terminó, o si nadie movió la fecha, corre desde el principio
+  const still = i < 0 && state.t === middle(state.y1);
+  set({ playing: true, ...(still || state.t >= end - 0.5 || state.t < from ? { t: from } : {}) });
 }
 function center(i: number): void {
   const t = tracks!;
@@ -156,7 +159,6 @@ function paint(): void {
   renderCard(tracks, picked(), { center, replay });
   renderSheet(tracks, front);
   stage.layout();
-  mount($('foot'), h('span', {}, d.filters.sourceNote[state.source]), h('span', {}, state.source === 'modelo' ? 'ACCESS-OM2-01, COSIMA' : 'DUACS, Copernicus Marine'));
 }
 
 let hash = 0;
@@ -170,7 +172,12 @@ subscribe((c) => {
   }
   if (c.has('source')) return void open();
   const only = (...k: Parameters<typeof c.has>[0][]) => [...c].every((x) => k.includes(x));
-  if (c.has('filter') || c.has('y0') || c.has('y1') || c.has('window')) refresh();
+  if (c.has('filter') || c.has('y0') || c.has('y1') || c.has('window')) {
+    refresh();
+    // la ficha no sobrevive a su período ni a su tipo: mostraría un remolino que ya no está en el mapa
+    const i = picked();
+    if (i >= 0 && !stage.list.includes(i)) set({ pick: null, playing: false });
+  }
   else if (only('t')) {
     renderDate();
     // la ficha tiene su propia raya de tiempo: con 8 veces por segundo alcanza
@@ -192,8 +199,9 @@ let lastCard = 0;
 addEventListener('hashchange', () => {
   const w = fromHash(location.hash);
   const t = tracks;
+  const same = w.source === state.source;
   set({ ...w, pick: w.pick ?? null, playing: false });
-  if (t && w.y0 !== undefined && !w.source) setYears(t, w.y0, w.y1!);
+  if (t && w.y0 !== undefined && same) chooseYears(t, w.y0, w.y1!);
 });
 
 // ------------------------------------------------ lo que hay bajo el cursor
@@ -235,14 +243,23 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (state.panel !== 'none') set({ panel: 'none' });
     else set({ pick: null });
+  } else if (state.panel === 'history' || state.panel === 'about') {
+    // con una hoja abierta, las teclas son para leerla
   } else if (e.key === ' ' && !onButton) {
     e.preventDefault();
     toggle();
   } else if (tracks && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     const by = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 30 : 1);
-    const [a, b] = [Math.max(tracks.first, yearStart(state.y0)), Math.min(tracks.last, yearStart(state.y1 + 1) - 1)];
+    const i = picked();
+    const [a, b] = i >= 0 ? [tracks.day0[i]!, tracks.day0[i]! + tracks.n[i]! - 1] : [Math.max(tracks.first, yearStart(state.y0)), Math.min(tracks.last, yearStart(state.y1 + 1) - 1)];
     set({ playing: false, t: Math.max(a, Math.min(b, Math.floor(state.t) + by)) });
   }
+});
+
+// tras un clic, el foco no se queda en el botón: la barra espaciadora sigue siendo reproducir. Con el teclado no cambia nada
+addEventListener('click', (e) => {
+  const at = document.activeElement;
+  if (e.detail && at instanceof HTMLButtonElement) at.blur();
 });
 
 paint();

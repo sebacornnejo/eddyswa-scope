@@ -34,10 +34,6 @@ export interface Geometry {
   small: boolean;
 }
 
-/** Parte del radio que se lleva cada año: con menos años, anillos más anchos y mapa más grande. */
-const SHARE = { wide: [0.18, 0.15, 0.12, 0.1, 0.085], small: [0.23, 0.18, 0.14, 0.115, 0.1] };
-export const band = (years: number, small: boolean): number => years * SHARE[small ? 'small' : 'wide'][Math.min(MAX_YEARS, years) - 1]!;
-
 export const spacing = (g: Geometry, years: number): number => (g.outer - g.inner) / years;
 
 export interface Rows {
@@ -49,9 +45,9 @@ export interface Rows {
   base: number[];
 }
 /** Negro que queda siempre entre un anillo y el siguiente, y a los lados de la línea que separa los tipos. */
-const between = (small: boolean): number => (small ? 4 : 6);
-const MIDDLE = 3;
-const pitch = (gap: number, n: number, small: boolean): number => Math.min(small ? 7 : 10, (gap - between(small) - MIDDLE) / Math.max(1, n));
+const between = (small: boolean): number => (small ? 3 : 4);
+const MIDDLE = 2;
+const pitch = (gap: number, n: number, small: boolean): number => Math.min(small ? 5 : 7, (gap - between(small) - MIDDLE) / Math.max(1, n));
 
 export function rows(g: Geometry, years: number, depth: [number, number][]): Rows {
   const gap = spacing(g, years);
@@ -61,12 +57,11 @@ export function rows(g: Geometry, years: number, depth: [number, number][]): Row
   return { unit, thick: Math.max(1, unit - Math.max(1, Math.min(2, unit * 0.25))), gap, base: depth.map(([a, c]) => (gap - unit * (a + c) - MIDDLE) / 2 + unit * c + MIDDLE / 2) };
 }
 
-/** Cuántos anillos se leen: hasta MAX_YEARS, mientras cada carril tenga un ancho que el ojo separe en esa pantalla. */
-export function readable(outer: number, small: boolean, dpr: number, busy: number): number {
-  const least = dpr >= 1.5 ? 1.8 : 2.6;
-  for (let n = MAX_YEARS; n > 1; n--) if (pitch((outer * band(n, small)) / n, busy, small) >= least) return n;
-  return 1;
-}
+/** Ancho de cada anillo, en px. Van juntos, para que el mapa se quede con casi todo el círculo; crecen solo si un año cargado no entra con carriles que el ojo separe. */
+export const ring = (outer: number, small: boolean, dpr: number, busy: number): number =>
+  Math.max(outer * (small ? 0.07 : 0.05), busy * (dpr >= 1.5 ? 2.2 : 3) + between(small) + MIDDLE);
+/** Cuántos anillos entran sin que el mapa baje de dos tercios del radio: entre 1 y MAX_YEARS. */
+export const readable = (outer: number, small: boolean, dpr: number, busy: number): number => Math.max(1, Math.min(MAX_YEARS, Math.floor((outer * 0.34) / ring(outer, small, dpr, busy))));
 /** Radio de la línea que separa los tipos en el año número i (0 el más antiguo, el más cercano al mapa). */
 export const baseline = (g: Geometry, r: Rows, i: number): number => g.inner + r.gap * i + r.base[i]!;
 export const laneRadius = (g: Geometry, r: Rows, i: number, kind: Kind, lane: number): number => baseline(g, r, i) + (kind === 0 ? 1 : -1) * (MIDDLE / 2 + r.unit * (lane + 0.5));
@@ -131,7 +126,7 @@ export function drawRings(ctx: CanvasRenderingContext2D, g: Geometry, t: Tracks,
   for (let i = 0; i < years; i++) {
     // la línea entre los dos tipos: tenue, para que no parezca otro remolino
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.27)';
     ctx.beginPath();
     ctx.arc(0, 0, baseline(g, r, i), angle(0), angle(1));
     ctx.stroke();

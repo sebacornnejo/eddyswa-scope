@@ -12,7 +12,7 @@ export const LIVES = [28, 70, 180] as const;
 export type MinLife = (typeof LIVES)[number];
 export const LIFE: MinLife = 28;
 export const FAR_KM = 500;
-/** Tope de anillos. Cuántos se leen de verdad depende de la pantalla y de cuántos remolinos haya: ver readable(). */
+/** Tope de anillos; al abrir son tres. Cuántos se leen de verdad depende de la pantalla y de cuántos remolinos haya: ver readable(). */
 export const MAX_YEARS = 5;
 export const NEVER = 65535;
 

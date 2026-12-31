@@ -2,7 +2,7 @@ import { COLORS, NEVER, type Kind, type Tracks } from '../contract';
 import { dict } from '../i18n';
 import { bearing } from '../lib/geo';
 import { dateLabel, num, position } from '../lib/time';
-import { set, state } from '../state';
+import { set, state, toHash } from '../state';
 import { $, h, mount } from './dom';
 import { s } from './svg';
 
@@ -45,7 +45,7 @@ function lifeChart(t: Tracks, i: number): SVGElement {
     s('line', { x1: x(now), x2: x(now), y1: 0, y2: H - 16, stroke: '#fff', 'stroke-width': 1.5 }),
     label(0, H - 3, 'start', dateLabel(t.day0[i]!, state.lang, false)),
     label(W, H - 3, 'end', dateLabel(t.day0[i]! + n - 1, state.lang, false)),
-    label(W, 9, 'end', `${num(top, state.lang)} cm`),
+    label(W, 9, 'end', `${dict(state.lang).card.amp}, ${dict(state.lang).card.max} ${num(top, state.lang)} cm`),
   );
 }
 
@@ -71,12 +71,13 @@ export function renderCard(t: Tracks | null, i: number, hooks: Hooks): void {
   const fact = (name: string, value: (Node | string)[], wide = false) => h('div', { class: wide ? 'w' : '' }, h('dt', {}, name), h('dd', {}, value));
   mount(
     el,
-    h('div', { class: 'phead' }, h('h2', {}, t.id[i]!), h('button', { type: 'button', 'aria-label': D.close, onclick: () => set({ pick: null, playing: false }) }, '×')),
+    h('div', { class: 'phead' }, h('h2', {}, t.id[i]!, h('span', { class: 'mobonly' }, dateLabel(state.t, L))), h('button', { type: 'button', 'aria-label': D.close, onclick: () => set({ pick: null, playing: false }) }, '×')),
     h(
       'div',
       { class: 'pbody' },
       h('div', { class: 'kind' }, h('i', { style: `background:${COLORS[k]}` }), h('div', {}, h('b', {}, d.kinds[k]), h('small', {}, `${d.life} ${num(n, L)} ${d.days}`))),
       lifeChart(t, i),
+      h('p', { class: 'note zone' }, t.out[i] === NEVER ? d.edge : d.edgeOut),
       h(
         'dl',
         { class: 'facts' },
@@ -104,10 +105,12 @@ export function renderCard(t: Tracks | null, i: number, hooks: Hooks): void {
             class: 'act',
             onclick: async () => {
               try {
-                await navigator.clipboard.writeText(location.href);
+                await navigator.clipboard.writeText(location.href.split('#')[0] + toHash());
+                // si en el medio se cerró o se eligió otro, no hay nada que redibujar
+                const again = () => state.pick === t.id[i] && renderCard(t, i, hooks);
                 clearTimeout(copied);
-                copied = window.setTimeout(() => ((copied = 0), renderCard(t, i, hooks)), 1500);
-                renderCard(t, i, hooks);
+                copied = window.setTimeout(() => ((copied = 0), again()), 1500);
+                again();
               } catch {
                 /* sin permiso para copiar: la dirección ya está en la barra del navegador */
               }

@@ -28,10 +28,10 @@ Después, `coser.py` une trayectorias que quedaron cortadas porque el contorno s
 
 ## La zona de la Confluencia
 
-Es donde chocan el Frente de Brasil y el Frente Subantártico, y sale de los datos (`frentes.py`):
+Es donde chocan el Frente Subtropical y el Frente Subantártico (STF y SAF en Artana et al. 2019), y sale de los datos (`frentes.py`):
 
 1. Nivel del mar promedio de cada mes, sin el promedio regional de ese mes. Así se quitan el ascenso global y la expansión de verano.
-2. Cada frente es la línea abierta más larga del nivel donde el gradiente medio es máximo (como en Artana et al. 2018, con los niveles propios de cada fuente). Modelo: −17 cm el Subantártico y +8 cm el de Brasil. Satélite: −25 y +18 cm. Los contornos cerrados son remolinos y no cuentan.
+2. Cada frente es la línea abierta más larga del nivel donde el gradiente medio es máximo (como en Artana et al. 2018, con los niveles propios de cada fuente). Modelo: −17 cm el Subantártico y +8 cm el Subtropical. Satélite: −25 y +18 cm. Los contornos cerrados son remolinos y no cuentan.
 3. La zona es donde los dos frentes están a menos de 150 km (dos radios de remolino) al menos 1 de cada 4 meses.
 4. Límites: la isobata de 1000 m por el oeste y 50°O por el este, donde los frentes observados ya se abrieron.
 5. El talud (hasta 3000 m) queda afuera al sur del punto donde el Frente Subantártico medio lo deja: ahí solo está la corriente de Malvinas.
@@ -84,7 +84,7 @@ El mapa y los anillos muestran solo estos. Los números de arriba cuentan a todo
 | Salen mar afuera | 191 (2,9 por año) | 107 (3,2 por año) |
 | Distancia a la que llegan, mediana | 309 km | 295 km |
 
-En las dos fuentes los anticiclónicos salen sobre todo hacia el sur del Frente Subantártico y los ciclónicos hacia el norte del Frente de Brasil: agua subtropical hacia el sur y subantártica hacia el norte.
+En las dos fuentes los anticiclónicos salen sobre todo hacia el sur del Frente Subantártico y los ciclónicos hacia el norte del Frente Subtropical: agua subtropical hacia el sur y subantártica hacia el norte.
 
 ## Lo que se muestra
 
@@ -92,10 +92,10 @@ En las dos fuentes los anticiclónicos salen sobre todo hacia el sur del Frente 
 - Amplitud: altura del centro respecto del contorno exterior. Radio: el del círculo de igual área que ese contorno. Giro: velocidad media sobre el contorno más rápido.
 - Camino recorrido: suma de tramos de 5 días.
 - Retiene agua: velocidad de giro sobre velocidad de avance; por encima de 1 el remolino arrastra el agua que encierra (Chelton et al. 2011).
-- Frentes: con el nivel del mar promedio de cada año completo.
+- Frentes: con el nivel del mar promedio de cada año completo, y solo el tramo que choca. El Subantártico, desde los 40,5°S: más al sur, ese contorno sobre el talud es la corriente de Malvinas. El Subtropical, desde los 36°S. Los dos, hasta 48°O o 45°S.
 - Latitud de la Confluencia: sobre la isobata de 1000 m, donde el nivel del mar cruza el valor intermedio entre 34,5-36,5°S y 42,5-44,5°S de ese día.
 - Tendencias: Theil-Sen con prueba de Mann-Kendall. No se incluye el último año, porque a los formados al final no les dio tiempo de cumplir la duración mínima.
 
 ## Referencias
 
-Artana et al. 2018, JGR Oceans 123 · Chelton et al. 2011, Prog. Oceanogr. 91 · Kiss et al. 2020, GMD 13 · Lentini et al. 2006, JGR Oceans 111 · Mason et al. 2014, J. Atmos. Ocean. Technol. 31 · Mason et al. 2017, JGR Oceans 122 · Pegliasco et al. 2022, ESSD 14 · Pilo et al. 2015, Ocean Sci. 11 · Saraceno et al. 2004, JGR Oceans 109
+Artana et al. 2018, JGR Oceans 123 · Artana et al. 2019, JGR Oceans 124 · Chelton et al. 2011, Prog. Oceanogr. 91 · Kiss et al. 2020, GMD 13 · Lentini et al. 2006, JGR Oceans 111 · Mason et al. 2014, J. Atmos. Ocean. Technol. 31 · Mason et al. 2017, JGR Oceans 122 · Pegliasco et al. 2022, ESSD 14 · Pilo et al. 2015, Ocean Sci. 11 · Saraceno et al. 2004, JGR Oceans 109

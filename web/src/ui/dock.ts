@@ -20,6 +20,11 @@ const season = () => `${dayName(state.window[0])} – ${dayName(state.window[1])
 const whole = () => state.window[0] <= 0 && state.window[1] >= 1;
 
 const line = (attrs: Record<string, string | number>) => s('svg', { viewBox: '0 0 34 14', 'aria-hidden': 'true' }, s('line', { x1: 0, x2: 34, y1: 7, y2: 7, ...attrs }));
+/** Qué quiere decir cada sigla del mapa. brief: en una línea, para el teléfono. */
+export function acronyms(brief = false): [string, string][] {
+  const { filters: d, short } = dict(state.lang);
+  return (['bmc', 'saf', 'stf'] as const).map((k) => [short[k], (brief ? d.brief : d.names)[k]]);
+}
 function key(): Node[] {
   const d = dict(state.lang).filters;
   return [
@@ -29,8 +34,8 @@ function key(): Node[] {
       { class: 'key' },
       line({ stroke: COLORS[0], 'stroke-width': 5, opacity: INSIDE }), d.keyIn,
       line({ stroke: COLORS[0], 'stroke-width': 5 }), d.keyOut,
-      line({ stroke: '#a8ff00', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }), d.keyZone,
-      line({ stroke: FRONT, 'stroke-width': 1.5 }), d.keyFront,
+      line({ stroke: FRONT.color, 'stroke-width': FRONT.width, 'stroke-dasharray': FRONT.dash.join(' ') }), d.keyFront,
+      ...acronyms().flatMap(([a, name]) => [h('b', {}, a), name]),
     ),
   ];
 }
@@ -51,10 +56,13 @@ export function renderTab(t: Tracks | null): void {
         f.route !== 'out' && h('p', {}, d.filters.routes[f.route]),
         !whole() && h('p', {}, `${d.filters.window} ${season()}`),
         h('p', {}, d.filters.sources[state.source]),
+        h('p', { class: 'note' }, d.filters.sourceShort[state.source]),
       ),
     ],
   );
   mount($('legend'), t && [...key(), h('p', { class: 'note' }, d.filters.keyWidth)]);
+  mount($('short'), t && acronyms(true).map(([a, name]) => h('span', {}, h('b', {}, a), ` ${name}`)));
+  mount($('credit'), t && d.filters.credit[state.source]);
 }
 
 export function renderDock(t: Tracks | null): void {
@@ -75,7 +83,7 @@ export function renderDock(t: Tracks | null): void {
         'div',
         { class: 'group' },
         h('span', {}, d.source),
-        segment<SourceId>([['modelo', d.sources.modelo], ['satelite', d.sources.satelite]], state.source, (source) => set({ source })),
+        segment<SourceId>([['modelo', d.sources.modelo], ['satelite', d.sources.satelite]], state.source, (source) => set({ source, pick: null, playing: false })),
         h('p', { class: 'note' }, d.sourceNote[state.source]),
       ),
       h(

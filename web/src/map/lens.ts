@@ -5,7 +5,7 @@ import type { Projection } from '../lib/geo';
 import { unit } from '../lib/geo';
 import { trace, type Basemap } from './basemap';
 
-const INK = { sea: '#0a0a10', d1000: '#0e0e16', d3000: '#12121c', d5000: '#171724', land: '#000', coast: '#8b8b98', grid: 'rgba(255,255,255,0.10)', text: '#b4b4be' };
+const INK = { sea: '#0a0a10', d1000: '#0e0e16', d3000: '#12121c', d5000: '#171724', land: '#30303b', coast: '#8b8b98', grid: 'rgba(255,255,255,0.10)', text: '#b4b4be', far: '#101017', farCoast: '#22222c' };
 
 export function clip(ctx: CanvasRenderingContext2D, p: Projection): void {
   ctx.beginPath();
@@ -28,46 +28,44 @@ function line(ctx: CanvasRenderingContext2D, p: Projection, pts: [number, number
 /** Lugares de referencia: [lon, lat, nombre, lado del punto]. Sin lado es un nombre suelto. */
 export type Place = [number, number, string, ('l' | 'r')?];
 
-/** Color de los frentes: ni el de los remolinos ni el de la zona. */
-export const FRONT = '#a98bff';
+/** Los frentes van en gris, cortados y traslúcidos: son el contexto, no compiten con las trayectorias. */
+export const FRONT = { color: 'rgba(222,222,232,0.5)', dash: [7, 6], width: 1.3 };
 
 /** Rectángulo en pantalla: izquierda, arriba, derecha, abajo. */
 export type Rect = [number, number, number, number];
 
-/** Los dos frentes del año, con su nombre al este de donde chocan. Devuelve lo que ocupan los nombres. */
-function drawFronts(ctx: CanvasRenderingContext2D, p: Projection, fronts: [Curve, Curve], names: [string, string]): Rect[] {
-  ctx.strokeStyle = FRONT;
-  ctx.lineWidth = 1.3;
-  ctx.globalAlpha = 0.85;
+/** Los dos frentes del año. Las siglas se ponen después, encima de todo: ver names.ts. */
+function drawFronts(ctx: CanvasRenderingContext2D, p: Projection, fronts: [Curve, Curve]): void {
+  ctx.strokeStyle = FRONT.color;
+  ctx.lineWidth = FRONT.width;
+  ctx.setLineDash(FRONT.dash);
   for (const c of fronts) {
     line(ctx, p, c);
     ctx.stroke();
   }
-  ctx.globalAlpha = 1;
-  if (p.r < 200) return [];
-  ctx.fillStyle = FRONT;
-  ctx.textAlign = 'center';
-  return fronts.flatMap((c, i): Rect[] => {
-    const w = ctx.measureText(names[i]!).width / 2;
-    // el lugar más cercano a 43°O donde el nombre entra entero, sin llegar a los números de la grilla
-    const q = c.map(([x, y]) => ({ d: Math.abs(x + 43), ...p.point(x, y) })).filter((a) => a.d < 6 && a.x + w < p.cx + p.r * 0.76 && [-w, w].every((m) => Math.hypot(a.x + m - p.cx, a.y - p.cy) < p.r - 12)).sort((a, b) => a.d - b.d)[0];
-    // el Subantártico lleva el nombre por debajo y el de Brasil por encima: así no se tocan aunque vayan juntos
-    if (!q) return [];
-    const y = q.y + (i ? -11 : 13);
-    ctx.fillText(names[i]!, q.x, y);
-    return [[q.x - w, y - 7, q.x + w, y + 7]];
-  });
+  ctx.setLineDash([]);
 }
 
 export interface Scene {
   zone: [number, number][];
-  title: string;
+  /** el límite de la zona solo acompaña a un remolino elegido; si no, alcanza con su sigla */
+  edge: boolean;
   fronts: [Curve, Curve] | null;
-  frontNames: [string, string];
   west: string;
   places: Place[];
 }
-export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, { zone, title, fronts, frontNames, west, places }: Scene, quick: boolean): Rect[] {
+/** Devuelve lo que ocupan los números y los lugares. */
+export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Basemap | null, { zone, edge, fronts, west, places }: Scene, quick: boolean): Rect[] {
+  const taken: Rect[] = [];
+  // la costa sigue detrás de toda la página, apagada: el círculo es una lupa sobre el mismo mapa
+  if (map) {
+    trace(ctx, p, map.tierra, quick ? 4 : 1);
+    ctx.fillStyle = INK.far;
+    ctx.fill('evenodd');
+    ctx.strokeStyle = INK.farCoast;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   ctx.save();
   clip(ctx, p);
   ctx.fillStyle = INK.sea;
@@ -112,15 +110,21 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
   for (let y = -80; y <= 20; y += step) {
     const a = p.invert(p.cx + p.r * 0.86, p.cy);
     const q = p.point(a.lon, y);
-    if (inside(q, 14)) ctx.fillText(`${Math.abs(y)}°${y <= 0 ? 'S' : 'N'}`, q.x, q.y - 7);
+    if (!inside(q, 14)) continue;
+    ctx.fillText(`${Math.abs(y)}°${y <= 0 ? 'S' : 'N'}`, q.x, q.y - 7);
+    taken.push([q.x - 26, q.y - 14, q.x, q.y]);
   }
   ctx.textAlign = 'left';
   for (let x = -120; x <= 60; x += step) {
     const a = p.invert(p.cx, p.cy - p.r * 0.84);
     const q = p.point(x, a.lat);
-    if (inside(q, 14)) ctx.fillText(`${Math.abs(x)}°${x < 0 ? west : x ? 'E' : ''}`, q.x + 4, q.y);
+    if (!inside(q, 14)) continue;
+    ctx.fillText(`${Math.abs(x)}°${x < 0 ? west : x ? 'E' : ''}`, q.x + 4, q.y);
+    taken.push([q.x + 4, q.y - 7, q.x + 30, q.y + 7]);
   }
   for (const [x, y, name, prefer] of places) {
+    // en un mapa chico, solo las ciudades
+    if (!prefer && p.r < 200) continue;
     const q = p.point(x, y);
     // un nombre cortado por el borde confunde: entra entero de un lado o del otro, o no va
     const w = ctx.measureText(name).width;
@@ -132,25 +136,23 @@ export function drawBase(ctx: CanvasRenderingContext2D, p: Projection, map: Base
     ctx.textAlign = side === 'l' ? 'right' : side === 'r' ? 'left' : 'center';
     if (side) ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     ctx.fillText(name, q.x + (side === 'l' ? -6 : side === 'r' ? 6 : 0), q.y);
+    taken.push([start(side) - 3, q.y - 8, start(side) + w + 3, q.y + 8]);
   }
-  const taken = fronts ? drawFronts(ctx, p, fronts, frontNames) : [];
-  // la zona de la Confluencia
-  line(ctx, p, zone);
-  ctx.setLineDash([5, 4]);
-  ctx.strokeStyle = '#a8ff00';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  // su nombre, afuera por el sudeste. En un mapa chico molesta
-  if (zone.length && p.r > 200) {
-    const [x, y] = zone.reduce((a, b) => (b[0] - b[1] > a[0] - a[1] ? b : a));
-    const q = p.point(x, y);
-    ctx.fillStyle = '#a8ff00';
-    ctx.textAlign = 'left';
-    if (inside({ x: q.x + 80, y: q.y - 6 }, 4)) {
-      ctx.fillText(title, q.x + 7, q.y - 6);
-      taken.push([q.x + 7, q.y - 13, q.x + 7 + ctx.measureText(title).width, q.y + 1]);
-    }
+  if (fronts) drawFronts(ctx, p, fronts);
+  if (edge) {
+    line(ctx, p, zone);
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#a8ff00';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
+  // el borde del círculo se oscurece apenas: da profundidad a la lupa
+  const shade = ctx.createRadialGradient(p.cx, p.cy, p.r * 0.88, p.cx, p.cy, p.r);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(p.cx - p.r, p.cy - p.r, 2 * p.r, 2 * p.r);
   ctx.restore();
   return taken;
 }

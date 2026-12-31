@@ -61,10 +61,11 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
   for (let i = 0; i < years; i++) {
     const on = y0 + i >= from && y0 + i <= to;
     for (const k of [0, 1] as Kind[]) {
-      ctx.fillStyle = COLORS[k];
+      // el color queda para los años elegidos; el resto, en gris, no le quita atención al mapa
+      ctx.fillStyle = on || hover === i ? COLORS[k] : '#b4b4be';
       ctx.globalAlpha = on || hover === i ? 0.45 : 0.17;
       bar(i, t.born[k][i]!, k === 0 ? 1 : -1);
-      ctx.globalAlpha = on || hover === i ? 1 : 0.38;
+      ctx.globalAlpha = on || hover === i ? 1 : 0.36;
       bar(i, t.left[k][i]!, k === 0 ? 1 : -1);
     }
   }
@@ -93,6 +94,5 @@ export function drawHistory(ctx: CanvasRenderingContext2D, b: Box, t: Tally, y0:
     const text = from === to ? String(from) : `${from}–${to}`;
     const w = ctx.measureText(text).width / 2;
     ctx.fillText(text, Math.max(w, Math.min(b.w - w, (a + z) / 2)), b.h - 3);
-    for (const q of [a, z]) ctx.fillRect(q - 3, mid - 12, 6, 24);
   }
 }

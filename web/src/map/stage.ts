@@ -8,10 +8,11 @@ import { daily, type Daily } from '../data/load';
 import { Projection } from '../lib/geo';
 import { months, yearDays, yearOf, yearStart } from '../lib/time';
 import { busy, lanes, type Lanes } from '../rings/lanes';
-import { angle, arcAt, band, drawCursor, drawPicked, drawRings, fraction, handle, readable, spacing, type Geometry, type State0 } from '../rings/rings';
+import { angle, arcAt, ring, drawCursor, drawPicked, drawRings, fraction, handle, readable, spacing, type Geometry, type State0 } from '../rings/rings';
 import { set, state } from '../state';
 import type { Basemap } from './basemap';
 import { clip, drawBase, drawEddy, drawTracks, type Drawn, type Place, type Rect } from './lens';
+import { Busy, drawNames, hits, settle, within, type Spot } from './names';
 
 const LAYERS = ['base', 'tracks', 'rings', 'live'] as const;
 type LayerName = (typeof LAYERS)[number];
@@ -48,7 +49,11 @@ export class Stage {
   map: Basemap | null = null;
   fronts: Fronts = {};
   /** lo que ocupan los nombres del fondo: los de los remolinos los esquivan */
-  private names: Rect[] = [];
+  /** lo que ocupan ciudades y números de la grilla, y dónde quedaron las siglas */
+  private taken0: Rect[] = [];
+  private spots: Spot[] = [];
+  private full = 0;
+  private busyMap: Busy | null = null;
   /** año de los frentes que están dibujados */
   private year = 0;
   tracks: Tracks | null = null;
@@ -59,7 +64,7 @@ export class Stage {
     private host: HTMLElement,
     private words: () => { west: string; places: Place[]; title: string; frontNames: [string, string] },
     /** lo que tapan los paneles a cada lado */
-    private taken: () => { left: number; right: number },
+    private taken: () => { left: number; right: number; bottom: number },
     private resized: () => void,
   ) {
     this.el = {} as Record<LayerName, HTMLCanvasElement>;
@@ -98,23 +103,29 @@ export class Stage {
     this.resized();
   }
 
-  /** Cuántos años juntos se leen con estos filtros en esta pantalla. */
-  most(): number {
-    const [t, f] = [this.tracks, state.filter];
-    if (!t) return MAX_YEARS;
+  /** Carriles que pide un año cargado con estos filtros. */
+  private busy(t: Tracks): number {
+    const f = state.filter;
     const key = [t.head.id, f.kind, f.life, f.route].join();
     if (this.load?.key !== key) this.load = { key, n: busy(t, f) };
-    return readable(this.g.outer, this.g.small, window.devicePixelRatio || 1, this.load.n);
+    return this.load.n;
+  }
+
+  /** Cuántos años juntos se leen con estos filtros en esta pantalla. */
+  most(): number {
+    return this.tracks ? readable(this.full, this.g.small, window.devicePixelRatio || 1, this.busy(this.tracks)) : MAX_YEARS;
   }
 
   /** Centra los anillos en la página y los corre solo si un panel los taparía. Con menos años, el mapa crece. */
   layout(): void {
-    const { clientWidth: w, clientHeight: h } = this.host;
-    const { left, right } = this.taken();
-    const small = Math.min(w, h) < 560;
+    const { left, right, bottom } = this.taken();
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight - bottom];
+    const small = Math.min(w, this.host.clientHeight) < 560;
     const edge = small ? 19 : 30;
     const outer = Math.min(h, w - right) / 2 - edge;
-    const inner = outer * (1 - band(state.y1 - state.y0 + 1, small));
+    // la ficha del teléfono achica el mapa por un momento: eso no cambia cuántos años se ven
+    this.full = Math.min(this.host.clientHeight, w - right) / 2 - edge;
+    const inner = outer - (state.y1 - state.y0 + 1) * ring(outer, small, window.devicePixelRatio || 1, this.tracks ? this.busy(this.tracks) : 1);
     const cx = Math.min(Math.max(w / 2, left + outer + edge), w - right - outer - edge);
     const g: Geometry = { cx, cy: h / 2, outer, inner, lens: inner - (small ? 3 : 5), small };
     // la leyenda va al costado: si los anillos llegan hasta ahí, queda solo en el menú
@@ -175,7 +186,8 @@ export class Stage {
     }
     if (this.dirty.has('base')) {
       const c = wipe('base');
-      this.names = drawBase(c, p, this.map, { ...this.words(), zone: t?.head.zona ?? [], fronts: t && curves(this.fronts, t.head.id, this.year) }, !!this.quick);
+      const { west, places } = this.words();
+      this.taken0 = drawBase(c, p, this.map, { west, places, zone: t?.head.zona ?? [], edge: this.picked() >= 0, fronts: t && curves(this.fronts, t.head.id, this.year) }, !!this.quick);
       c.strokeStyle = '#5700ff';
       c.lineWidth = 2;
       c.beginPath();
@@ -194,9 +206,24 @@ export class Stage {
       const c = wipe('rings');
       if (t) drawRings(c, this.g, t, this.lanes(t), this.ringState(), months(state.lang), this.picked() >= 0);
     }
+    // los nombres se acomodan cuando el mapa queda quieto; mientras se mueve, van con él
+    if (t && !this.quick && (this.dirty.has('base') || this.dirty.has('tracks'))) {
+      this.settle(p, t);
+      this.dirty.add('live');
+    }
     if (this.dirty.has('live')) this.drawLive(wipe('live'), p);
     this.dirty.clear();
     if (state.playing) this.mark('live');
+  }
+
+  private settle(p: Projection, t: Tracks): void {
+    const f = curves(this.fronts, t.head.id, this.year);
+    const b = (this.busyMap = new Busy(p));
+    for (const c of f ?? []) b.line(c.map(([x, y]) => p.point(x, y)), 1);
+    const d = this.drawn;
+    for (let k = 0; d && k < d.size; k++) b.add(d.xy[2 * k]!, d.xy[2 * k + 1]!);
+    const { title, frontNames } = this.words();
+    this.spots = settle(p, b, this.taken0, t.head.zona, f, title, frontNames);
   }
 
   /** Hasta dónde corre: el final de la vida del elegido, o del período. */
@@ -255,24 +282,33 @@ export class Stage {
     c.font = "700 11px 'Fira Code', monospace";
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    const used: Rect[] = [...this.names];
+    const used: Rect[] = [...this.taken0, ...drawNames(c, p, this.spots)];
+    c.font = "700 11px 'Fira Code', monospace";
+    c.textAlign = 'left';
     const a = { x: 0, y: 0 };
-    const put = (i: number, x: number, y: number): boolean => {
+    // a la derecha, a la izquierda, arriba o abajo: donde menos trayectorias tape
+    const put = (i: number, x: number, y: number, gap = 0): boolean => {
       const s = t.id[i]!;
       const w = c.measureText(s).width + 8;
-      const b: Rect = [x + 6, y - 8, x + 6 + w, y + 8];
-      if (Math.hypot(b[2] - p.cx, y - p.cy) > p.r || used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1])) return false;
+      const m = gap + 6;
+      const free = ([[x + m, y - 8], [x - m - w, y - 8], [x - w / 2, y - m - 16], [x - w / 2, y + m]] as const)
+        .map(([u, v]): Rect => [u, v, u + w, v + 16])
+        .filter((b) => within(p, b, 1) && !used.some((u) => hits(u, b)))
+        .map((b, k) => ({ b, cost: (state.playing ? 0 : (this.busyMap?.cost(b) ?? 0)) + k * 0.5 }))
+        .sort((q, r) => q.cost - r.cost)[0];
+      if (!free) return false;
+      const { b } = free;
       used.push(b);
       c.fillStyle = 'rgba(0,0,0,0.78)';
       c.fillRect(b[0], b[1], w, 16);
       c.fillStyle = '#fff';
-      c.fillText(s, b[0] + 4, y + 0.5);
+      c.fillText(s, b[0] + 4, b[1] + 8.5);
       return true;
     };
     const byReach = () => [...this.list].sort((x, y) => t.far[y]! - t.far[x]!);
     if (pick >= 0) {
       const q = this.live.find((l) => l.i === pick);
-      if (q) put(pick, q.x + q.r, q.y);
+      if (q) put(pick, q.x, q.y, q.r);
     }
     if (!state.labels) {
       // sin nombres pedidos, uno solo: el que más lejos llegó, como punto de partida para el ojo
@@ -283,7 +319,7 @@ export class Stage {
       }
       return;
     }
-    if (state.playing) for (const q of this.live) put(q.i, q.x + q.r, q.y);
+    if (state.playing) for (const q of this.live) put(q.i, q.x, q.y, q.r);
     else
       for (const i of byReach()) {
         p.put(t.xyz, 3 * (t.start[i]! + t.n[i]! - 1), a);
@@ -318,8 +354,18 @@ export class Stage {
     const r = Math.hypot(x - g.cx, y - g.cy);
     if (!this.tracks || (!keep && (r < g.inner || r > g.outer + 4))) return null;
     const years = state.y1 - state.y0 + 1;
-    const year = keep ? yearOf(state.t) : state.y0 + Math.max(0, Math.min(years - 1, Math.floor((r - g.inner) / spacing(g, years))));
-    const day = yearStart(year) + Math.min(yearDays(year) - 1, Math.floor(fraction(Math.atan2(y - g.cy, x - g.cx)) * yearDays(year)));
+    const f = fraction(Math.atan2(y - g.cy, x - g.cx));
+    let year = state.y0 + Math.max(0, Math.min(years - 1, Math.floor((r - g.inner) / spacing(g, years))));
+    if (keep) {
+      // al cruzar el corte de arriba, sigue en el año de al lado; en las puntas del período, se queda
+      year = yearOf(state.t);
+      const by = (state.t - yearStart(year)) / yearDays(year) - f;
+      if (Math.abs(by) > 0.6) {
+        year += Math.sign(by);
+        if (year < state.y0 || year > state.y1) return state.t;
+      }
+    }
+    const day = yearStart(year) + Math.min(yearDays(year) - 1, Math.floor(f * yearDays(year)));
     return Math.max(this.tracks.first, Math.min(this.tracks.last, day));
   }
 
@@ -362,7 +408,8 @@ export class Stage {
       if (e.button) return;
       const q = at(e);
       const mode = this.grip(q.x, q.y, e.pointerType !== 'mouse') ?? (inLens(q) ? 'pan' : this.dayAt(q.x, q.y, false) !== null ? 'time' : null);
-      if (!mode) return;
+      // afuera de todo, soltar el elegido es lo natural
+      if (!mode) return void (state.pick && this.choose(null));
       el.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, q);
       if (this.pointers.size === 1) this.drag = { mode, moved: false, ...q };
@@ -402,7 +449,7 @@ export class Stage {
         const f = this.find(q.x, q.y, e.pointerType === 'mouse' ? 9 : 22);
         this.choose(f);
       } else if (e.type === 'pointerup' && d && !d.moved && d.mode === 'time') {
-        const f = this.arc(q.x, q.y, e.pointerType === 'mouse' ? 3 : 9);
+        const f = this.arc(q.x, q.y, e.pointerType === 'mouse' ? 5 : 11);
         if (f) this.choose(f);
       }
     };
@@ -435,10 +482,10 @@ export class Stage {
       if (d !== null) set({ t: d });
     } else {
       const f = fraction(Math.atan2(b.y - this.g.cy, b.x - this.g.cx));
-      // en el corte, el ángulo salta de un extremo al otro: cada manija se queda de su lado
+      // en el corte, el ángulo salta de un extremo al otro: pasarse es volver al borde del año
       const [w0, w1] = state.window;
-      if (mode === 'w0') set({ window: [Math.abs(f - w0) > 0.6 ? w0 : Math.min(f < 0.006 ? 0 : f, w1 - 0.04), w1] });
-      else set({ window: [w0, Math.abs(f - w1) > 0.6 ? w1 : Math.max(f > 0.994 ? 1 : f, w0 + 0.04)] });
+      if (mode === 'w0') set({ window: [f - w0 > 0.6 ? 0 : Math.min(f < 0.012 ? 0 : f, w1 - 0.04), w1] });
+      else set({ window: [w0, w1 - f > 0.6 ? 1 : Math.max(f > 0.988 ? 1 : f, w0 + 0.04)] });
     }
   }
 
@@ -465,7 +512,7 @@ export class Stage {
 
   private hover(q: { x: number; y: number }): void {
     const grip = this.grip(q.x, q.y, false);
-    const f = this.find(q.x, q.y, 9) ?? (grip ? null : this.arc(q.x, q.y, 3));
+    const f = this.find(q.x, q.y, 9) ?? (grip ? null : this.arc(q.x, q.y, 5));
     this.heat(f ? f.i : -1);
     const day = f || grip ? null : this.dayAt(q.x, q.y, false);
     this.el.live.style.cursor = f || grip || day !== null ? 'pointer' : Math.hypot(q.x - this.g.cx, q.y - this.g.cy) < this.g.lens ? 'grab' : 'default';

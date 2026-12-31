@@ -17,7 +17,7 @@ export function gapBetween(front: Front): number | null {
 
 /** Un frente: longitudes y latitudes seguidas. */
 export type Curve = [number, number][];
-/** Los dos frentes de cada año completo, por fuente: [Subantártico, de Brasil], en centésimas de grado y en diferencias (pipeline/frentes.py). */
+/** Los dos frentes de cada año completo, por fuente: [Subantártico, Subtropical], en centésimas de grado y en diferencias (pipeline/frentes.py). */
 export type Fronts = Partial<Record<SourceId, { y0: number; anual: [number[] | null, number[] | null][] }>>;
 
 export function curves(f: Fronts, id: SourceId, year: number): [Curve, Curve] | null {

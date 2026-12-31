@@ -8,7 +8,7 @@ import { bearing, distance, Projection, unit } from '../src/lib/geo';
 import { median, trend, twoSided } from '../src/lib/stats';
 import { dateLabel, dayOf, iso, position, yearDays, yearFraction, yearOf, yearStart } from '../src/lib/time';
 import { busy, lanes } from '../src/rings/lanes';
-import { angle, arcAt, band, fraction, laneRadius, readable, rows, type Geometry } from '../src/rings/rings';
+import { angle, arcAt, fraction, laneRadius, readable, ring, rows, type Geometry } from '../src/rings/rings';
 import { clampYears, fitYears, fromHash, setLimit, setSpan, state, toHash } from '../src/state';
 
 interface Fake {
@@ -196,7 +196,7 @@ describe('anillos y dirección', () => {
   });
   it('la dirección guarda y recupera lo que se ve', () => {
     Object.assign(state, { source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
-    expect(fromHash(toHash())).toEqual({ source: 'satelite', filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
+    expect(fromHash(toHash())).toEqual({ source: 'satelite', window: [0, 1], filter: { kind: 1, life: 180, route: 'far' }, y0: 1995, y1: 1999, t: dayOf('1997-05-06'), pick: 'C1997-12' });
   });
   it('compara la Confluencia solo en los años comunes', () => {
     const modelo = { y0: 1990, lat: [-30, -30, -30, -39, -39, null, -39, -39, -39] };
@@ -212,7 +212,12 @@ describe('anillos y dirección', () => {
     expect(curves(f, 'satelite', 1990)).toBeNull();
   });
   it('ignora direcciones rotas', () => {
-    expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ filter: { kind: 'all', life: 28, route: 'out' } });
+    expect(fromHash('#y=abc&v=999&d=hoy&e=<script>&r=x')).toEqual({ source: 'modelo', window: [0, 1], filter: { kind: 'all', life: 28, route: 'out' } });
+    // la época del año también viaja en el enlace
+    state.window = [0.25, 0.5];
+    expect(fromHash(toHash()).window).toEqual([0.25, 0.5]);
+    state.window = [0, 1];
+    expect(fromHash('#w=900-100').window).toEqual([0, 1]);
   });
 });
 
@@ -220,7 +225,7 @@ describe('anillos', () => {
   const t = decode(file([...sample, { born: '2003-11-20', kind: 0, ...straight(30, -51, -40, 0) }]));
   const s = { y0: 2000, y1: 2001, window: [0, 1] as [number, number] };
   const outer = 370;
-  const inner = outer * (1 - band(2, false));
+  const inner = outer - 2 * ring(outer, false, 1, 4);
   const g: Geometry = { cx: 500, cy: 400, outer, inner, lens: inner - 5, small: false };
   it('da un arco a cada remolino, sin que dos del mismo tipo se pisen', () => {
     const l = lanes(t, [3, 4], 2003, 2003);
@@ -246,7 +251,7 @@ describe('anillos', () => {
   });
   it('los carriles entran en su anillo', () => {
     for (const years of [1, 2, 3, 4, 5]) {
-      const q = { ...g, inner: outer * (1 - band(years, false)) };
+      const q = { ...g, inner: outer - years * ring(outer, false, 1, 15) };
       const r = rows(q, years, Array.from({ length: years }, () => [8, 7]));
       expect(laneRadius(q, r, years - 1, 0, 7) + r.thick / 2).toBeLessThanOrEqual(q.outer);
       expect(laneRadius(q, r, 0, 1, 6) - r.thick / 2).toBeGreaterThanOrEqual(q.inner);
@@ -259,6 +264,10 @@ describe('anillos', () => {
     expect(readable(370, false, 2, 5)).toBe(5);
     expect(readable(176, true, 2, 11)).toBeLessThan(3);
     expect(readable(370, false, 1, 90)).toBe(1);
+    // tres años, lo que se ve al abrir, entran en un teléfono y dejan el mapa con tres cuartos del radio
+    expect(readable(171, true, 2, 4)).toBeGreaterThanOrEqual(3);
+    expect(3 * ring(171, true, 2, 4)).toBeLessThan(171 / 4);
+    expect(3 * ring(370, false, 1, 4)).toBeLessThan(370 / 6);
   });
   it('acorta el período cuando no se lee y lo devuelve después', () => {
     const long = decode(file(sample, '1958-01-01', '2023-12-31'));

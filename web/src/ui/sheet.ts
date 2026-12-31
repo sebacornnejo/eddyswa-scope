@@ -5,6 +5,7 @@ import { trend } from '../lib/stats';
 import { num } from '../lib/time';
 import { gapBetween, type Front } from '../data/front';
 import { fitYears, set, setYears, state } from '../state';
+import { acronyms } from './dock';
 import { $, h, mount } from './dom';
 import { s } from './svg';
 
@@ -144,6 +145,7 @@ export function renderAbout(): Node[] {
   const list = (items: (string | Node)[]) => h('ul', { class: 'list' }, items.map((x) => h('li', {}, x)));
   return [
     h('p', {}, d.what),
+    h('div', { class: 'key' }, acronyms().flatMap(([k, name]) => [h('b', {}, k), name])),
     h('h3', {}, d.how),
     list(d.steps),
     h('h3', {}, d.limits),
@@ -161,6 +163,7 @@ export function renderAbout(): Node[] {
       link('https://github.com/AntSimi/py-eddy-tracker', 'py-eddy-tracker (Mason et al. 2014)'),
       link('https://doi.org/10.5194/essd-14-1087-2022', 'META3.x (Pegliasco et al. 2022)'),
       link('https://doi.org/10.1002/2017JC013600', 'Artana et al. 2018'),
+      link('https://doi.org/10.1029/2019JC015289', 'Artana et al. 2019'),
       link('https://doi.org/10.1029/2003JC002127', 'Saraceno et al. 2004'),
       link('https://doi.org/10.5194/os-11-629-2015', 'Pilo et al. 2015'),
       link('https://doi.org/10.1029/2005JC002988', 'Lentini et al. 2006'),

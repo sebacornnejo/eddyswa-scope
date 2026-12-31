@@ -1,14 +1,14 @@
 /** Marco que se arrastra sobre los años. */
 import type { Tally } from '../data/load';
 import type { Tracks } from '../contract';
-import { drawHistory, place, yearAt, type Box } from '../rings/history';
-import { limit, setYears, state } from '../state';
+import { drawHistory, place, slot, yearAt, type Box } from '../rings/history';
+import { chooseYears, limit, setYears, state } from '../state';
 
 export class Years {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private box: Box = { w: 1, h: 1, vertical: true };
-  private drag: null | { mode: 'move' | 'a' | 'b'; grab: number; y0: number; y1: number } = null;
+  private drag: null | { mode: 'move' | 'a' | 'b'; grab: number; y0: number; y1: number; px: number; moved: boolean } = null;
   private over: number | null = null;
   private raf = 0;
   t: Tracks | null = null;
@@ -29,19 +29,20 @@ export class Years {
       const px = at(e);
       const N = this.t.y1 - this.t.y0 + 1;
       const [a, b] = [place(this.box, N, state.y0 - this.t.y0), place(this.box, N, state.y1 - this.t.y0 + 1)];
-      const reach = e.pointerType === 'mouse' ? 6 : 14;
       const y = this.t.y0 + Math.max(0, Math.min(N - 1, Math.floor(yearAt(this.box, N, px))));
       const da = Math.abs(px - a);
       const db = Math.abs(px - b);
       let mode: 'move' | 'a' | 'b' = 'move';
-      if (Math.min(da, db) < reach) mode = da < db ? 'a' : 'b';
-      else if (px < a || px > b) {
-        // fuera del marco: lo lleva centrado en el año tocado, del mismo largo
-        const len = state.y1 - state.y0;
-        const from = Math.max(this.t.y0, Math.min(this.t.y1 - len, y - Math.floor(len / 2)));
-        setYears(this.t, from, from + len);
-      }
-      this.drag = { mode, grab: yearAt(this.box, N, px), y0: state.y0, y1: state.y1 };
+      // el borde se agarra de su manija; en el resto, solo muy cerca, para poder tocar el año de al lado o correr un marco angosto.
+      // con el dedo el marco solo se corre, y el largo se cambia con el botón
+      const b0 = c.getBoundingClientRect();
+      const mid = (38 + b0.width) / 2;
+      const reach = Math.abs(e.clientX - b0.left - mid) < 14 && b - a > 18 ? 6 : Math.min(6, 0.25 * slot(this.box, N));
+      if (e.pointerType === 'mouse' && Math.min(da, db) < reach) mode = da < db ? 'a' : 'b';
+      else if (px < a || px > b) this.go(y);
+      this.drag = { mode, grab: yearAt(this.box, N, px), y0: state.y0, y1: state.y1, px, moved: false };
+      this.over = null;
+      this.onHover(null);
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
@@ -58,16 +59,26 @@ export class Years {
         this.draw();
         return;
       }
+      // un toque sin arrastre no es un arrastre de medio año
+      if (!d.moved && Math.abs(at(e) - d.px) < 3) return;
+      d.moved = true;
       if (d.mode === 'move') {
         const by = Math.round(q - d.grab);
         const len = d.y1 - d.y0;
         const from = Math.max(this.t.y0, Math.min(this.t.y1 - len, d.y0 + by));
         setYears(this.t, from, from + len);
-      } else if (d.mode === 'a') setYears(this.t, Math.max(d.y1 - limit() + 1, Math.min(d.y1, this.t.y0 + Math.round(q))), d.y1);
-      else setYears(this.t, d.y0, Math.min(d.y0 + limit() - 1, Math.max(d.y0, this.t.y0 + Math.round(q) - 1)));
+      } else if (d.mode === 'a') chooseYears(this.t, Math.max(d.y1 - limit() + 1, Math.min(d.y1, this.t.y0 + Math.round(q))), d.y1);
+      else chooseYears(this.t, d.y0, Math.min(d.y0 + limit() - 1, Math.max(d.y0, this.t.y0 + Math.round(q) - 1)));
     });
     const end = () => (this.drag = null);
-    c.addEventListener('pointerup', end);
+    c.addEventListener('pointerup', (e) => {
+      const d = this.drag;
+      if (this.t && d && !d.moved && d.mode !== 'move') {
+        const y = this.t.y0 + Math.floor(yearAt(this.box, this.t.y1 - this.t.y0 + 1, at(e)));
+        if (y < state.y0 || y > state.y1) this.go(y);
+      }
+      end();
+    });
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointerleave', () => {
       this.over = null;
@@ -75,6 +86,14 @@ export class Years {
       this.draw();
     });
     this.resize();
+  }
+
+  /** Lleva el marco, del mismo largo, centrado en ese año. */
+  private go(y: number): void {
+    const t = this.t!;
+    const len = state.y1 - state.y0;
+    const from = Math.max(t.y0, Math.min(t.y1 - len, y - Math.floor(len / 2)));
+    setYears(t, from, from + len);
   }
 
   private resize(): void {

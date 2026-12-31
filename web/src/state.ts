@@ -1,7 +1,7 @@
 import { LIFE, LIVES, MAX_YEARS, type Filter, type KindFilter, type Lang, type MinLife, type Route, type SourceId, type Tracks, type View } from './contract';
 import { dayOf, iso, yearDays, yearStart } from './lib/time';
 
-export const HOME: View = { lon: -49.5, lat: -41.8, km: 950 };
+export const HOME: View = { lon: -50, lat: -42, km: 860 };
 
 export interface State {
   lang: Lang;
@@ -33,7 +33,7 @@ export const state: State = {
   source: 'modelo',
   filter: { kind: 'all', life: LIFE, route: 'out' },
   // los últimos años completos: a los formados a fines de 2023 no les da el tiempo de salir
-  y0: 2018,
+  y0: 2020,
   y1: 2022,
   window: [0, 1],
   t: 0,
@@ -104,21 +104,29 @@ export function setSpan(t: Tracks, n: number): void {
   wanted = n;
   span(t, n);
 }
+/** Período elegido a mano, con su largo: lo que se pidió antes ya no cuenta. */
+export function chooseYears(t: Tracks, y0: number, y1: number): void {
+  wanted = 0;
+  setYears(t, y0, y1);
+}
 function span(t: Tracks, n: number): void {
   const b = Math.max(state.y1, t.y0 + n - 1);
   setYears(t, b - n + 1, b);
 }
+
+/** Dónde queda la fecha mientras nadie la mueve: a mitad del último año. */
+export const middle = (y: number): number => yearStart(y) + Math.floor(yearDays(y) / 2);
 
 export function setYears(t: Tracks, y0: number, y1: number): void {
   const [a, b] = clampYears(t, y0, y1);
   const from = yearStart(a);
   const to = yearStart(b + 1) - 1;
   let c = state.t;
-  if (c < from || c > to) c = yearStart(b) + Math.floor(yearDays(b) / 2);
+  if (c < from || c > to || c === middle(state.y1)) c = middle(b);
   set({ y0: a, y1: b, t: Math.max(t.first, Math.min(t.last, c)) });
 }
 
-// ------------------------------------------------ dirección compartible: #y=2020-2022&k=A&v=70&r=far&d=2021-05-02&e=A2021-07
+// ------------------------------------------------ dirección compartible: #y=2020-2022&k=A&v=70&r=far&w=250-500&d=2021-05-02&e=A2021-07
 
 const kindText = (k: KindFilter) => (k === 'all' ? 'AC' : k === 0 ? 'A' : 'C');
 
@@ -130,6 +138,7 @@ export function toHash(): string {
   if (f.kind !== 'all') q.set('k', kindText(f.kind));
   if (f.life !== LIFE) q.set('v', String(f.life));
   if (f.route !== 'out') q.set('r', f.route);
+  if (state.window[0] > 0 || state.window[1] < 1) q.set('w', state.window.map((f) => Math.round(f * 1000)).join('-'));
   q.set('d', iso(state.t));
   if (state.pick) q.set('e', state.pick);
   return `#${q}`;
@@ -137,10 +146,12 @@ export function toHash(): string {
 
 export function fromHash(hash: string): Partial<State> {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
-  const r: Partial<State> = {};
+  // lo que no dice el enlace es lo de siempre, no lo que hubiera en la página
+  const r: Partial<State> = { source: q.get('s') === 'satelite' ? 'satelite' : 'modelo', window: [0, 1] };
   const y = /^(\d{4})-(\d{4})$/.exec(q.get('y') ?? '');
   if (y) Object.assign(r, { y0: Number(y[1]), y1: Number(y[2]) });
-  if (q.get('s') === 'satelite') r.source = 'satelite';
+  const w = /^(\d{1,4})-(\d{1,4})$/.exec(q.get('w') ?? '');
+  if (w && Number(w[2]) <= 1000 && Number(w[2]) - Number(w[1]) >= 40) r.window = [Number(w[1]) / 1000, Number(w[2]) / 1000];
   const life = Number(q.get('v'));
   r.filter = {
     kind: q.get('k') === 'A' ? 0 : q.get('k') === 'C' ? 1 : 'all',

@@ -3,7 +3,7 @@
     python frentes.py                 # las dos fuentes, con lo que haya; escribe datos/zona_{fuente}.npz y web/public/data/frentes.json
 
 Frentes. En el nivel del mar mensual, sin el promedio regional de cada mes (quita el ascenso global y la expansión de verano), el gradiente medio por nivel
-tiene dos máximos: uno bajo, el Frente Subantártico, que trae la corriente de Malvinas; y uno alto, el Frente de Brasil. Cada frente es la línea abierta
+tiene dos máximos: uno bajo, el Frente Subantártico (SAF), y uno alto, el Frente Subtropical (STF), los nombres de Artana et al. 2019. Cada frente es la línea abierta
 más larga de su nivel; los contornos cerrados son remolinos. Sobre la plataforma (menos de 700 m) ese nivel ya no es el frente y no se usa.
 
 Zona. Donde los dos frentes están a menos de JUNTOS km (dos radios de remolino) en al menos UNO_DE de los meses, mar adentro de la isobata de 1000 m y al oeste
@@ -16,8 +16,9 @@ from netCDF4 import Dataset
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NIVEL = dict(modelo=(-.17, .08), satelite=(-.25, .18))                # m, Subantártico y de Brasil: donde el gradiente medio es máximo
+NIVEL = dict(modelo=(-.17, .08), satelite=(-.25, .18))                # m, Subantártico y Subtropical: donde el gradiente medio es máximo
 JUNTOS, UNO_DE, ESTE, TALUD = 150., .25, -50., 3000.
+DIBUJO = dict(talud=(-40.5, -36.), este=-48., sur=-45.)                # lo que se dibuja de cada frente: ver tramo()
 CAJA = -65.5, -34.5, -50.5, -29.5
 
 def profundidad(lon, lat):
@@ -61,14 +62,22 @@ def zona(fuente, q):
     j = np.unravel_index(f.argmax() if fuente == 'satelite' else np.where(X > -52, 0, f).argmax(), f.shape)
     print(f'{fuente}: {len(r)} de {len(q["z"])} meses; zona de {L[:, 1].min():.1f} a {L[:, 1].max():.1f}, {L[:, 0].min():.1f} a {L[:, 0].max():.1f}, {area/1e3:.0f} mil km²; Malvinas deja el talud a {-separa:.1f}°S; centro del choque {Y[j]:.1f}, {X[j]:.1f} ({100*f[j]:.0f} % de los meses)')
 
+def tramo(c, desde, sube):
+    """El tramo que choca. Sobre el talud, el contorno del Subantártico sigue hacia el sur por la corriente de Malvinas, y el Subtropical hacia el norte por la de
+    Brasil: eso es corriente de borde, no frente en la Confluencia. Se dibuja desde que llega a la latitud dada (el Subantártico subiendo, el Subtropical bajando)
+    y hasta alejarse de ella hacia el este o el sur. Un año en que el Subtropical deja el talud más al sur que esa latitud va desde el talud."""
+    c = c if c[0, 0] < c[-1, 0] else c[::-1]; k = np.where(c[:, 1] >= desde if sube else c[:, 1] <= desde)[0]; c = c[k[0] if len(k) else c[:, 1].argmax():]
+    k = np.where((c[:, 0] > DIBUJO['este']) | (c[:, 1] < DIBUJO['sur']))[0]; return c[:k[0]] if len(k) else c
+
 def anuales(fuente, q):
     """Los frentes de cada año completo, con el nivel del mar promedio del año, para dibujarlos en el mapa: centésimas de grado, un punto cada ~20 km, en diferencias."""
     ys = np.array([int(m[:4]) for m in q['mes']]); sal = []
     for y in range(ys[0], ys[-1]+1):
         k = ys == y; par = []
-        for v in NIVEL[fuente]:
+        for v, desde, sube in zip(NIVEL[fuente], DIBUJO['talud'], (True, False)):
             c = frente(q['z'][k].mean(0), q['lon'], q['lat'], v) if k.sum() == 12 else None
-            if c is None: par.append(None); continue
+            c = None if c is None else tramo(c, desde, sube)
+            if c is None or len(c) < 8: par.append(None); continue
             c = np.c_[gaussian_filter(c[:, 0], 1.5, mode='nearest'), gaussian_filter(c[:, 1], 1.5, mode='nearest')]; s = np.r_[0, np.cumsum(np.hypot(*np.diff(plano(*c.T), axis=0).T))]; u = np.linspace(0, s[-1], max(2, int(s[-1]/20))); e = np.round(np.c_[np.interp(u, s, c[:, 0]), np.interp(u, s, c[:, 1])]*100).astype(int)
             par.append(np.r_[e[:1], np.diff(e, axis=0)].ravel().tolist())
         sal.append(par)

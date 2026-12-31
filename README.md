@@ -8,13 +8,13 @@ Remolinos con origen en la Confluencia Brasil-Malvinas que salen mar afuera, uno
 
 Hermana de [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) y [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). Es histórica: no se actualiza todos los días.
 
-- **Mapa redondo** con las trayectorias de uno a cinco años y los frentes que chocan, y un anillo por año donde cada arco es la historia de vida de un remolino.
+- **Mapa redondo** con las trayectorias de tres años (o de uno a cinco) y los frentes que chocan, y un anillo por año donde cada arco es la historia de vida de un remolino.
 - **Todos, anticiclónicos o ciclónicos**, por duración y por recorrido.
 - **Ficha de cada remolino:** dónde se formó, cuánto duró, hasta dónde llegó y si retiene su agua.
-- **Historia:** cómo cambian con los años cuántos se forman, cuántos salen, hasta dónde llegan y la latitud de la Confluencia.
+- **Historia:** cómo cambian con los años cuántos se forman, cuántos salen, hasta dónde llegan y la latitud donde la corriente de Brasil deja el talud.
 - **Dos fuentes separadas:** modelo ACCESS-OM2-01 (1958–2023) y altimetría satelital (1993–2026).
 
-El modelo es un hindcast sin observaciones del océano: sus remolinos no son los que hubo en cada fecha. Sirven sus estadísticas, que coinciden con las del satélite: salen unos 3 por año y llegan a unos 300 km.
+El modelo es un hindcast sin observaciones del océano: sus remolinos no son los que hubo en cada fecha. Sirven sus estadísticas: en las dos fuentes salen unos 3 por año y llegan a unos 300 km, aunque el modelo forma más (16,5 contra 12,5 por año).
 
 ### Cómo está organizado
 
@@ -69,13 +69,13 @@ Eddies formed in the Brazil-Malvinas Confluence and exported offshore, one by on
 
 Sister site of [dySWA Scope](https://sebacornnejo.github.io/dyswa-scope/) and [driftSWA Scope](https://sebacornnejo.github.io/driftswa-scope/). It is historical and is not updated daily.
 
-- **Round map** with the tracks of one to five years and the colliding fronts, and one ring per year where each arc is the lifetime of an eddy.
+- **Round map** with the tracks of three years (or one to five) and the colliding fronts, and one ring per year where each arc is the lifetime of an eddy.
 - **All, anticyclonic or cyclonic**, by lifetime and by journey.
 - **A card for each eddy:** where it formed, how long it lasted, how far it got and whether it holds its water.
-- **History:** how the number formed, the number exported, the distance they reach and the latitude of the Confluence change over the years.
+- **History:** how the number formed, the number exported, the distance they reach and the latitude where the Brazil Current leaves the slope change over the years.
 - **Two separate sources:** the ACCESS-OM2-01 model (1958–2023) and satellite altimetry (1993–2026).
 
-The model is a hindcast without ocean observations, so its eddies are not the ones that existed on each date. Its statistics are what matters, and they agree with the satellite record: about 3 eddies exported per year, reaching about 300 km.
+The model is a hindcast without ocean observations, so its eddies are not the ones that existed on each date. Its statistics are what matters: in both sources about 3 eddies per year are exported, reaching about 300 km, although the model forms more (16.5 against 12.5 per year).
 
 ### How it is organised
 
